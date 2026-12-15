@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 44" fill="#fff5df">
+<path d="M20 0 39 10.5 33.6 13.5 20 6 6.4 13.5 1 10.5Z M20 9 31 15 25.5 18 20 15 14.5 18 9 15Z M20 18 23 19.6 20 21.3 17 19.6Z"/>
+<path id="face" d="M0 13 5.6 16.1V28.7L18.6 36V42.5L0 32.2Z M8.4 17.7 14 20.8V24.1L18.6 26.7V33L8.4 27.3Z"/>
+<use href="#face" transform="translate(40) scale(-1 1)"/>
+</svg>

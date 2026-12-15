@@ -1,0 +1,75 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cubology | A short film by Ryan Allen</title>
+<meta name="description" content="A cube controls time. Every turn brings a volcanic eruption closer. Cubology is a short film by Ryan Allen.">
+<link rel="canonical" href="https://ryanallen.com/cubology/">
+<meta property="og:title" content="Cubology">
+<meta property="og:description" content="A cube controls time. A short film by Ryan Allen.">
+<meta property="og:image" content="https://ryanallen.com/cubology/poster.jpg">
+<meta property="og:url" content="https://ryanallen.com/cubology/">
+<meta property="og:type" content="video.movie">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0808">
+<link rel="icon" href="mark.svg">
+<link rel="preload" as="image" href="volcano.webp">
+<link rel="preload" as="font" type="font/woff2" href="jost-latin.woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<main>
+  <div class="scene" aria-hidden="true">
+    <img class="plate" src="volcano.webp" alt="" fetchpriority="high">
+    <canvas id="fire"></canvas>
+    <div class="light"></div>
+  </div>
+  <canvas id="embers" aria-hidden="true"></canvas>
+  <header>
+    <a class="home" href="https://ryanallen.com/" aria-label="Ryan Allen's website"><img src="mark.svg" alt="" width="36" height="40"></a>
+    <button id="info" aria-haspopup="dialog">Film info <span class="plus"></span></button>
+  </header>
+  <div class="titles">
+    <p>A short film by Ryan Allen</p>
+    <h1><img src="title.svg" alt="Cubology"></h1>
+  </div>
+  <div class="action">
+    <button id="watch" aria-haspopup="dialog" hidden>
+      <svg viewBox="0 0 16 18" width="15" height="17" fill="currentColor" aria-hidden="true"><path d="M2 1Q0 0 0 2V16Q0 18 2 17L15 10Q17 9 15 8Z"/></svg>
+      <span>Watch film</span><small>00:46</small>
+    </button>
+    <p id="soon">Coming soon</p>
+  </div>
+  <footer>
+    <button id="sound" aria-pressed="false"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>Sound off</span></button>
+    <button id="expand" aria-label="Enter full screen"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 9V2H9M15 2H22V9M22 15V22H15M9 22H2V15"/></svg></button>
+  </footer>
+</main>
+<audio id="ambience" src="crater.m4a" preload="none" loop></audio>
+<dialog id="notes" aria-labelledby="headline">
+  <button class="close" aria-label="Close film info" autofocus><span class="plus"></span></button>
+  <div class="inside">
+    <div class="model" aria-hidden="true"><div id="glass"></div></div>
+    <article>
+      <img src="title.svg" alt="Cubology" width="180">
+      <h2 id="headline">The cube<br>controls time.</h2>
+      <p>Turn one layer and a volcano erupts. Stop and the lava hangs in the air. Turn it back and the lava runs uphill.</p>
+      <p>A 46-second film by <a href="https://ryanallen.com/">Ryan Allen</a>, animated in one continuous shot.</p>
+      <nav aria-label="Watch Cubology" id="links"></nav>
+      <button id="copy">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg>
+        <span>Copy page link</span>
+      </button>
+    </article>
+  </div>
+</dialog>
+<dialog id="cinema" aria-label="Cubology film">
+  <button class="close" aria-label="Close film" autofocus><span class="plus"></span></button>
+  <div id="screen"></div>
+  <nav id="formats" aria-label="Film format"></nav>
+</dialog>
+</body>
+</html>
+
