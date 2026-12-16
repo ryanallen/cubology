@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#060708">
 <link rel="icon" href="mark.svg">
 <link rel="preload" as="font" type="font/woff2" href="jost-latin.woff2" crossorigin>
-<link rel="stylesheet" href="style.css?practice">
+<link rel="stylesheet" href="style.css?film">
 <script defer src="vendor/cubejs/cube.js"></script>
 <script type="module" src="game.js?core"></script>
 </head>
@@ -44,7 +44,7 @@
     <div class="controls">
       <button id="hint" disabled>Hint</button>
       <button id="solve" disabled>Solve</button>
-      <button id="watch" disabled>Watch</button>
+      <button id="watch" aria-haspopup="dialog" aria-controls="film">Watch</button>
     </div>
 </main>
 <dialog id="guide" aria-labelledby="guideTitle">
@@ -72,5 +72,10 @@
   <p id="record"></p>
   <button id="copyResult">Copy solve</button>
 </dialog>
+<dialog id="film" aria-label="The film">
+  <button class="close" aria-label="Close the film">×</button>
+  <iframe title="This Cube Controls Time" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+</dialog>
+<script type="module" src="film.js"></script>
 </body>
 </html>

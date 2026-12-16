@@ -103,6 +103,10 @@ kbd{font:500 15px Jost,sans-serif;color:#ffda84;padding-right:3px}
 #averages{color:#cec5ae}
 #net{display:block;width:min(46vw,24dvh,196px);margin:22px auto}
 #copyResult{margin-top:12px;color:#ffdf94}
+#film{width:min(94vw,calc((94dvh - 58px)*16/9));padding:46px 12px 12px}
+#film.tall{width:min(94vw,calc((94dvh - 58px)*9/16))}
+#film iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000}
+#film.tall iframe{aspect-ratio:9/16}
 @media(max-width:800px){
   .tools{right:6px}
   .sequence{max-width:min(96vw,540px);margin-top:14px}
