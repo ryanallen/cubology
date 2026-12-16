@@ -103,6 +103,8 @@ kbd{font:500 15px Jost,sans-serif;color:#ffda84;padding-right:3px}
 #averages{color:#cec5ae}
 #net{display:block;width:min(46vw,24dvh,196px);margin:22px auto}
 #copyResult{margin-top:12px;color:#ffdf94}
+#watch{display:inline-flex;align-items:center;gap:.3em}
+#watch svg{display:inline;margin:0 0 .06em;width:1.05em;height:1.05em;fill:currentColor;stroke-width:1.2}
 #film{width:min(94vw,calc((94dvh - 58px)*16/9));padding:46px 12px 12px}
 #film.tall{width:min(94vw,calc((94dvh - 58px)*9/16))}
 #film iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:12px;background:#000}
