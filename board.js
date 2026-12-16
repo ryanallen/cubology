@@ -1,5 +1,6 @@
 import {faces,layers,tiles,add,dot,cross,rotate} from './geometry.js?practice';
 import {flight} from './flight.js';
+import {createMechanism} from './mechanism.js';
 
 export const colors={
   U:['white','#fff6e6','#b5abac'], R:['red','#ff3830','#a20012'],
@@ -174,7 +175,7 @@ function project(p){
 
 // The camera reflected across the bottom of the cube sees the underside.
 const mirrorEye=[eye[0],-eye[1]-3/distance,eye[2]];
-function surface(tile,spin,angle,mirror=false,piece=null){
+function surface(tile,spin,angle,mirror=false,piece=null,projectCorners=true){
   const transform=v=>spin?rotate(v,spin,angle):v;
   const n=transform(tile.normal);
   const size=piece?.size??1;
@@ -189,7 +190,7 @@ function surface(tile,spin,angle,mirror=false,piece=null){
     if(piece && !mirror) return xy.map(x=>.5+(x-.5)/1.4);
     return xy;
   }
-  const corners=[corner(-.5,-.5),corner(.5,-.5),corner(.5,.5),corner(-.5,.5)];
+  const corners=projectCorners?[corner(-.5,-.5),corner(.5,-.5),corner(.5,.5),corner(-.5,.5)]:null;
   // Transport the front face's down direction onto this plane. At the
   // top it points toward the viewer, and on the sides it points down.
   const vertical=[0,-1,n[1]/(1+n[2])];
@@ -200,14 +201,15 @@ function surface(tile,spin,angle,mirror=false,piece=null){
 }
 const visible=tiles.map(tile=>surface(tile)).filter(Boolean);
 const reflected=tiles.map(tile=>surface(tile,null,0,true)).filter(Boolean);
+const clearance={0:[-1.6,-.35],3:[3.7,-.25],10:[-1,0],22:[.6,.6],25:[-1,-.22]};
 
 // Each piece carries its stickers and the dark sides exposed during flight.
-const pieces=flight.map(([home,velocity,rotation])=>{
+const pieces=flight.map(([home,velocity,rotation],index)=>{
   const angle=Math.hypot(...rotation);
   const axis=rotation.map(n=>n/angle);
   const sides=Object.entries(faces).map(([face,[normal,u,v]])=>
     tiles.find(t=>t.face===face && t.pos.every((n,i)=>n===home[i])) || {normal,u,v});
-  return {home,velocity,axis,angle,sides};
+  return {home,velocity,axis,angle,sides,index,kind:dot(home,home)};
 });
 
 // A slice is a solid slab. Only its outer stickers and the plane exposed
@@ -307,6 +309,12 @@ export function createBoard(canvas,reflection,onTurn){
   liner.fill();
   const highlight=texture(256).getContext('2d');
   let state,motion,drag,preview,blocks;
+  const mechanics=createMechanism({right,down,eye,distance},(tile,piece)=>{
+    const view=surface(tile,piece.axis,piece.angle,false,piece,false);
+    if(!view) return;
+    const {roll,gravity,coverage,shade}=view;
+    return {image:materials[state[tile.index]](roll,gravity,coverage,0,0),shade};
+  });
 
   // Turning excites a broad swell and a faster wave reflected by the walls.
   // Advance both by elapsed time so slow frames don't change their frequency.
@@ -414,6 +422,8 @@ export function createBoard(canvas,reflection,onTurn){
         const projected=surface(side,piece.axis,piece.angle,mirrored,piece);
         if(!projected) continue;
         if(mirrored && projected.corners.every(([,y])=>y>1.15)) continue;
+        // Reuse the resting glass for the faint reflection as it fades.
+        if(mirrored) projected.roll=projected.gravity=0;
         paint(target,projected);
       }
     }
@@ -426,14 +436,18 @@ export function createBoard(canvas,reflection,onTurn){
     if(t===motion?.spread && width===motion.width && canvas.width===motion.resolution) return;
     const narrow=Math.max(0,Math.min(1,(1.4-innerWidth/width)/.36));
     const size=1/(1+t*(.55+.45*narrow));
-    const poses=pieces.map(({home,velocity,axis,angle,sides})=>{
-      const pos=add(add(home,velocity,t).map(n=>n*size),right,-.28*t);
+    const origin=right.map(n=>-.12*t*n);
+    const poses=pieces.map(({home,velocity,axis,angle,sides,index,kind})=>{
+      let pos=add(origin,add(home,velocity,t),size);
+      // Leave a sightline to the hub from the fixed camera.
+      const offset=clearance[index];
+      if(offset) pos=add(add(pos,right,offset[0]*size*t),down,offset[1]*size*t);
       const up=rotate([0,1,0],axis,-angle*t);
       const height=Math.abs(up[0])+Math.abs(up[1])+Math.abs(up[2]);
       pos[1]=Math.max(pos[1],-1.5+size*height/2);
-      return {pos,size,axis,angle:angle*t,sides};
+      return {pos,size,axis,angle:angle*t,sides,index,kind};
     });
-    draw(state,{pieces:poses,spread:t,width,resolution:canvas.width});
+    draw(state,{pieces:poses,spread:t,width,resolution:canvas.width,origin});
   }
 
   // Cache the stationary pieces behind and in front of the turning layer.
@@ -478,7 +492,7 @@ export function createBoard(canvas,reflection,onTurn){
       const opacity=.37*Math.max(0,1-turn.spread*1.65)**2;
       reflection.style.opacity=opacity;
       if(opacity) reflect(turn);
-      scatter(ctx,turn.pieces);
+      if(!mechanics(ctx,turn.pieces,turn.origin)) scatter(ctx,turn.pieces);
       return;
     }
     if(canvas.style.transform){

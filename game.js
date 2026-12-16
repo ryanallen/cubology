@@ -1,6 +1,6 @@
 import {layers,centers,normalized,solved,turn,angleOf,randomState,align} from './geometry.js?practice';
-import {createBoard,colors} from './board.js?slices';
-import {createPractice} from './practice.js?slices';
+import {createBoard,colors} from './board.js?core';
+import {createPractice} from './practice.js?core';
 
 function createGame(){
   const $=id=>document.getElementById(id);
