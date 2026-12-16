@@ -1,9 +1,11 @@
 import {animate} from './atmosphere.js';
 import {films} from './films.js';
+import {createGame} from './game.js?cube';
 
 const $ = id => document.getElementById(id);
 const notes = $('notes'), cinema = $('cinema'), ambient = $('ambience');
-const game = $('game'), panels = [notes,cinema,game];
+const panels = [notes,cinema];
+const stopGame = createGame();
 const sound = $('sound'), expand = $('expand');
 let enabled = false;
 function ambience(){
@@ -40,6 +42,7 @@ document.addEventListener('fullscreenchange',()=>{
 
 function show(dialog){
   if(dialog.open) return;
+  stopGame();
   if(history.state?.panel!==dialog.id) history.pushState({panel:dialog.id},'',location.href);
   dialog.showModal();
   dialog.scrollTop=0;
@@ -55,15 +58,9 @@ addEventListener('popstate',()=>{
     if(dialog.open && history.state?.panel!==dialog.id) dialog.close();
   }
   if(history.state?.panel==='notes') openInfo();
-  if(history.state?.panel==='game') openGame();
   if(history.state?.panel==='cinema' && films.length) watch();
 });
-let puzzle,model;
-function openGame(){
-  show(game);
-  puzzle??=import('./game.js').then(({createGame})=>createGame(game));
-}
-$('play').onclick=openGame;
+let model;
 function openInfo(){
   show(notes);
   model??=import('./cube.js').then(({createCube})=>createCube($('glass'),notes));

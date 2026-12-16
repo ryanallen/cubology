@@ -1,7 +1,7 @@
 import {faces,solved,turn,angleOf,scramble} from './geometry.js';
 import {createBoard,colors} from './board.js';
 
-export function createGame(dialog){
+export function createGame(){
   const $=id=>document.getElementById(id);
   const board=createBoard($('puzzle'),manual,()=>!auto && !mixing && !busy);
   const mix=$('scramble'),hint=$('hint'),solve=$('solve'),step=$('step'),status=$('turns');
@@ -27,7 +27,7 @@ export function createGame(dialog){
     solve.querySelector('path').setAttribute('d',auto?'M5 5h10v10H5Z':'M4 4l6 6-6 6m7-12 6 6-6 6');
   }
   function progress(){
-    return count+' move'+(count===1?'':'s');
+    return count?count+' move'+(count===1?'':'s'):'';
   }
   function prepare(){
     if(worker) return;
@@ -144,7 +144,7 @@ export function createGame(dialog){
   const arrows={ArrowLeft:[-.25,0],ArrowRight:[.25,0],ArrowUp:[0,-.22],ArrowDown:[0,.22]};
   // Firefox moves focus to the body when the active button is disabled.
   document.addEventListener('keydown',e=>{
-    if(!dialog.open || e.altKey || e.ctrlKey || e.metaKey) return;
+    if(document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey) return;
     const face=e.key.toUpperCase();
     if(arrows[e.key]) board.look(...arrows[e.key]);
     else if(keys[face]){
@@ -152,7 +152,7 @@ export function createGame(dialog){
     }else return;
     e.preventDefault();
   });
-  dialog.addEventListener('close',stop);
   board.draw(state);
   prepare();
+  return stop;
 }
