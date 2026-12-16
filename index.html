@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>3×3 Cube</title>
-<meta name="description" content="Drag a row or column to turn the cube. Scramble it, ask for a hint or watch it solve itself.">
+<meta name="description" content="Drag a row or column to turn the cube. Ask for a hint or watch it solve itself.">
 <link rel="canonical" href="https://ryanallen.com/cubology/">
 <meta name="theme-color" content="#060708">
 <link rel="icon" href="mark.svg">
 <link rel="preload" as="font" type="font/woff2" href="jost-latin.woff2" crossorigin>
 <link rel="stylesheet" href="style.css?glass">
-<script type="module" src="game.js?shuffle"></script>
+<script type="module" src="game.js?flight"></script>
 </head>
 <body>
 <main aria-label="Play the cube">
@@ -20,7 +20,6 @@
     </div>
     <output id="turns"></output>
     <div class="controls">
-      <button id="scramble">Scramble</button>
       <button id="hint" disabled>Hint</button>
       <button id="solve" disabled>Solve</button>
     </div>

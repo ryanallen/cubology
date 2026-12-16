@@ -1,17 +1,17 @@
 import {layers,centers,normalized,solved,turn,angleOf,scramble} from './geometry.js?fixed';
-import {createBoard,colors} from './board.js?glass';
+import {createBoard,colors} from './board.js?flight';
 
 function createGame(){
   const $=id=>document.getElementById(id);
   const puzzle=$('puzzle');
   const board=createBoard(puzzle,$('reflection'),manual);
-  const mix=$('scramble'),hint=$('hint'),solve=$('solve'),status=$('turns');
+  const hint=$('hint'),solve=$('solve'),status=$('turns');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let state=scramble().reduce(turn,solved);
   let position=normalized(state),worker,solution=[],pending=false,auto=false;
   let busy=false,mixing=false,timer;
   const queue=[];
-  let audio,horn,glow;
+  let audio,horn;
   // Unlock playback during a gesture, even if the last turn happens later.
   function enableSound(){
     if(!window.AudioContext) return;
@@ -24,10 +24,7 @@ function createGame(){
       if(audio.state==='suspended') audio.resume().catch(()=>{});
     }catch{}
   }
-  puzzle.parentElement.addEventListener('pointerdown',()=>{
-    glow?.cancel();
-    clearPreview();
-  },true);
+  puzzle.parentElement.addEventListener('pointerdown',clearPreview,true);
   puzzle.parentElement.addEventListener('pointerup',enableSound,true);
   solve.addEventListener('click',enableSound);
 
@@ -45,10 +42,12 @@ function createGame(){
     c.drawImage(source,32,32,320,320);
   }
   function celebrate(){
+    auto=false;
+    mixing=true;
+    update();
     light(puzzle);
-    glow=bloom.animate(reduced.matches?[{opacity:.48},{opacity:.48}]:
-      [{opacity:0},{opacity:.93,offset:.15},{opacity:.38,offset:.44},{opacity:0}],1150);
-    const pulse=glow;
+    const pulse=bloom.animate(reduced.matches?[{opacity:.48},{opacity:.48}]:
+      [{opacity:0},{opacity:.93,offset:.36},{opacity:.38,offset:.78},{opacity:0}],reduced.matches?1150:500);
     horn?.then(buffer=>{
       if(!buffer || pulse.playState!=='running' || audio.state!=='running') return;
       const note=audio.createBufferSource();
@@ -56,6 +55,27 @@ function createGame(){
       note.connect(audio.destination);
       note.start();
     });
+    if(reduced.matches) return setTimeout(shuffle,1700);
+    const start=performance.now();
+    function frame(now){
+      const ms=now-start-480;
+      if(ms>=1540){
+        board.draw(state);
+        setTimeout(shuffle,180);
+        return;
+      }
+      if(ms>0){
+        const t=Math.min(1,ms/790,(1540-ms)/590);
+        board.burst(1-(1-t)**3.2);
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  function shuffle(){
+    solution=[];
+    queue.push(...scramble());
+    animate(queue.shift(),0,true);
   }
   const names={U:'top',D:'bottom',L:'left',R:'right',F:'front',B:'back'};
   function message(move){
@@ -66,7 +86,7 @@ function createGame(){
   function update(text=''){
     status.textContent=text;
     const unavailable=mixing || position===solved || pending || busy || queue.length>0;
-    board.locked=mix.disabled=mixing || busy || auto;
+    board.locked=mixing || busy || auto;
     hint.disabled=unavailable || auto;
     solve.disabled=!auto && unavailable;
     solve.textContent=auto?'Stop':'Solve';
@@ -145,15 +165,14 @@ function createGame(){
   }
   function animate(move,start,commit){
     busy=true;
-    glow?.cancel();
     const face=move[0];
     const end=commit?angleOf(move):0;
     const manualDuration=start?Math.min(190,Math.abs(end-start)*140):240;
     const duration=start===end || reduced.matches?0:
-      mixing?80:auto?(move[1]==='2'?205:155):queue.length?120:manualDuration;
-    if(!auto) update();
+      mixing?65:auto?(move[1]==='2'?205:155):queue.length?120:manualDuration;
+    if(!auto && !mixing) update();
     // A late frame after idle must not consume the rest of the turn.
-    const maxStep=start?32:Math.min(32,duration/6);
+    const maxStep=start?32:Math.min(32,duration/(mixing?3:6));
     let previous=performance.now(),elapsed=0;
     function frame(now){
       elapsed+=Math.min(Math.max(0,now-previous),maxStep);
@@ -176,10 +195,9 @@ function createGame(){
       }
       busy=false;
       if(queue.length) return animate(queue.shift(),0,true);
-      board.draw(state);
+      board.draw(state,null,reduced.matches?null:{face,angle:end});
       mixing=false;
-      if(commit && position===solved) celebrate();
-      if(position===solved) auto=false;
+      if(commit && position===solved) return celebrate();
       if(auto) suggest();
       else update();
     }
@@ -194,16 +212,6 @@ function createGame(){
     stop();
     animate(move,angle,commit);
   }
-  mix.onclick=()=>{
-    if(board.dragging) return;
-    stop();
-    solution=[];
-    mixing=true;
-    const moves=scramble();
-    queue.push(...moves.splice(-5));
-    state=moves.reduce(turn,state);
-    animate(queue.shift(),0,true);
-  };
   hint.onclick=()=>{if(!board.dragging) suggest()};
   solve.onclick=()=>{
     if(auto) return stop();
