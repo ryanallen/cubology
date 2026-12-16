@@ -3,6 +3,7 @@ import {films} from './films.js';
 
 const $ = id => document.getElementById(id);
 const notes = $('notes'), cinema = $('cinema'), ambient = $('ambience');
+const game = $('game'), panels = [notes,cinema,game];
 const sound = $('sound'), expand = $('expand');
 let enabled = false;
 function ambience(){
@@ -43,20 +44,26 @@ function show(dialog){
   dialog.showModal();
   dialog.scrollTop=0;
 }
-for(const dialog of [notes,cinema]){
+for(const dialog of panels){
   dialog.querySelector('.close').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>{
     if(history.state?.panel===dialog.id) history.back();
   });
 }
 addEventListener('popstate',()=>{
-  for(const dialog of [notes,cinema]){
+  for(const dialog of panels){
     if(dialog.open && history.state?.panel!==dialog.id) dialog.close();
   }
   if(history.state?.panel==='notes') openInfo();
+  if(history.state?.panel==='game') openGame();
   if(history.state?.panel==='cinema' && films.length) watch();
 });
-let model;
+let puzzle,model;
+function openGame(){
+  show(game);
+  puzzle??=import('./game.js').then(({createGame})=>createGame(game));
+}
+$('play').onclick=openGame;
 function openInfo(){
   show(notes);
   model??=import('./cube.js').then(({createCube})=>createCube($('glass'),notes));
