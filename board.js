@@ -210,33 +210,51 @@ const pieces=flight.map(([home,velocity,rotation])=>{
   return {home,velocity,axis,angle,sides};
 });
 
-// Control diagrams share the board's camera, layer axes and hidden faces.
+// A slice is a solid slab. Only its outer stickers and the plane exposed
+// between slices can face the camera. The seams inside a slab stay hidden.
+function cut(axis,side,sign){
+  const normal=axis.map(x=>sign*x);
+  const u=axis[0]?[0,1,0]:[1,0,0],v=cross(normal,u);
+  const plane=[];
+  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){
+    const pos=add(add(axis.map(x=>side*x),u,i),v,j);
+    plane.push({normal,pos,u,v});
+  }
+  return plane;
+}
+
+function sliceTiles(axis,depth,sign){
+  const outer=tiles.filter(tile=>dot(tile.pos,axis)===depth);
+  return depth===sign?outer:cut(axis,depth,sign).concat(outer);
+}
+
 export function drawKey(canvas,face,angle=0){
   const ctx=canvas.getContext('2d');
   const {axis,depth}=layers[face];
   const sign=Math.sign(dot(axis,eye));
-  ctx.setTransform(canvas.width,0,0,canvas.width,0,0);
-  ctx.clearRect(0,0,1,1);
+  ctx.resetTransform();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // The far corners reach past the resting outline midway through a turn.
+  const inset=canvas.width*.025;
+  const size=canvas.width-2*inset;
+  ctx.setTransform(size,0,0,size,inset,inset);
   ctx.lineWidth=.015;
   ctx.lineJoin='round';
   ctx.strokeStyle='#101114';
   for(const layer of [-sign,0,sign]){
     const active=layer===depth;
-    for(const {home,sides} of pieces){
-      if(dot(home,axis)!==layer) continue;
-      for(const side of sides){
-        const view=surface({...side,pos:home},active?axis:null,angle);
-        if(!view) continue;
-        const {corners,shade}=view;
-        const tone=Math.max(0,1-shade*3-Math.abs(corners[1][1]-corners[0][1])*.6);
-        ctx.fillStyle=!side.face?'#17191b':active
-          ?`hsl(43 88% ${49+tone*34}%)`:`hsl(220 6% ${20+tone*21}%)`;
-        ctx.beginPath();
-        for(const point of corners) ctx.lineTo(...point);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
+    for(const tile of sliceTiles(axis,layer,sign)){
+      const view=surface(tile,active?axis:null,angle);
+      if(!view) continue;
+      const {corners,shade}=view;
+      const tone=Math.max(0,1-shade*3-Math.abs(corners[1][1]-corners[0][1])*.6);
+      ctx.fillStyle=!tile.face?'#17191b':active
+        ?`hsl(43 88% ${49+tone*34}%)`:`hsl(220 6% ${20+tone*21}%)`;
+      ctx.beginPath();
+      for(const point of corners) ctx.lineTo(...point);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     }
   }
 }
@@ -424,16 +442,6 @@ export function createBoard(canvas,reflection,onTurn){
   function split(face){
     const {axis,depth}=layers[face];
     const sign=Math.sign(dot(axis,eye));
-    const normal=axis.map(x=>sign*x);
-    const u=axis[0]?[0,1,0]:[1,0,0],v=cross(normal,u);
-    function cut(side){
-      const plane=[];
-      for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){
-        const pos=add(add(axis.map(x=>side*x),u,i),v,j);
-        plane.push({normal,pos,u,v});
-      }
-      return plane;
-    }
     function cache(image,side){
       if(depth===side) return;
       if(image.width!==canvas.width || image.height!==canvas.height)
@@ -442,15 +450,14 @@ export function createBoard(canvas,reflection,onTurn){
       layer.resetTransform();
       layer.clearRect(0,0,image.width,image.height);
       if(side===-sign){
-        for(const tile of cut(depth-sign)) paint(layer,surface(tile));
+        for(const tile of cut(axis,depth-sign,sign)) paint(layer,surface(tile));
       }
       for(const projected of visible){
         if((dot(projected.tile.pos,axis)-depth)*side>0) paint(layer,projected);
       }
       return image;
     }
-    const moving=tiles.filter(tile=>dot(tile.pos,axis)===depth);
-    if(depth!==sign) moving.unshift(...cut(depth));
+    const moving=sliceTiles(axis,depth,sign);
     return {axis,moving,back:cache(back,-sign),front:cache(front,sign)};
   }
 

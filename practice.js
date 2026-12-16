@@ -1,4 +1,4 @@
-import {drawKey} from './board.js?practice';
+import {drawKey} from './board.js?slices';
 import {layers,normalized,solved,turn} from './geometry.js?practice';
 
 const $=id=>document.getElementById(id);
