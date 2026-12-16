@@ -1,6 +1,6 @@
 import {animate,cubeMotion} from './atmosphere.js?fixed';
 import {films} from './films.js';
-import {createGame} from './game.js?fixed';
+import {createGame} from './game.js?liquid';
 
 const $ = id => document.getElementById(id);
 const notes = $('notes'), cinema = $('cinema'), ambient = $('ambience');

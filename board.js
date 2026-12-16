@@ -6,40 +6,49 @@ export const colors={
   L:['orange','#ff8b25','#c53b02'], B:['blue','#4195ff','#152bb2']
 };
 
-// Paint the glass once at high resolution, then project it onto each tile.
-function glass(face){
+function texture(size){
   const tile=document.createElement('canvas');
-  tile.width=tile.height=192;
+  tile.width=tile.height=size;
+  return tile;
+}
+
+// The square frame turns with the piece. Its rim looks the same after
+// a quarter turn so it can meet the next face without changing edges.
+function frame(){
+  const tile=texture(192);
   const c=tile.getContext('2d');
-  function inset(p,r,fill,stroke,width=2){
+  c.fillStyle='#0d0708';
+  c.fillRect(0,0,192,192);
+  const edge=c.createRadialGradient(96,96,90,96,96,131);
+  edge.addColorStop(0,'#211818');
+  edge.addColorStop(.7,'#69402f');
+  edge.addColorStop(1,'#ffc393');
+  for(const [p,r,stroke,width] of [[2,18,edge,4],[9,13,'#050407',3],[10,12,'#fff6',2]]){
     c.beginPath();
     c.roundRect(p,p,192-2*p,192-2*p,r);
-    c.fillStyle=fill;
-    c.fill();
-    if(stroke){
-      c.strokeStyle=stroke;
-      c.lineWidth=width;
-      c.stroke();
-    }
+    c.strokeStyle=stroke;
+    c.lineWidth=width;
+    c.stroke();
   }
+  return tile;
+}
+
+// Cover the diagonal of the glass so the water and highlights can stay
+// upright even when the corners of a tile point straight up and down.
+function water(face){
+  const tile=texture(256);
+  const c=tile.getContext('2d');
+  c.translate(32,32);
   function gradient(x,y,...stops){
     const g=c.createLinearGradient(0,0,x,y);
     for(const [offset,color] of stops) g.addColorStop(offset,color);
-    return g;
+    c.fillStyle=g;
+    c.fillRect(-32,-32,256,256);
   }
-  c.fillStyle='#0d0708';
-  c.fillRect(0,0,192,192);
-  const edge=gradient(67,192,[0,'#ffd2a7'],[.12,'#352524'],[.43,'#140f10'],[.88,'#090608'],[1,'#ad6540']);
-  inset(2,18,'#100b0b',edge,4);
-  if(!face) return tile;
   const [,light,dark]=colors[face];
-  const liquid=gradient(0,192,[0,light],[.12,dark],[.25,dark],[.29,light],
+  gradient(0,192,[0,light],[.12,dark],[.25,dark],[.29,light],
     [.31,dark],[.85,light],[1,dark]);
-  inset(9,13,liquid,'#050407',3);
-  c.clip();
-  const shade=gradient(192,0,[0,'#000b'],[.18,'#0001'],[.64,'#fff0'],[.93,'#18030333'],[1,'#000a']);
-  c.fillStyle=shade;
-  c.fillRect(0,0,192,192);
+  gradient(192,0,[0,'#000b'],[.18,'#0001'],[.64,'#fff0'],[.93,'#18030333'],[1,'#000a']);
   // Small bubbles catch the light below the surface.
   let seed=face.charCodeAt(0);
   const random=()=> (seed=seed*16807%2147483647)/2147483647;
@@ -50,10 +59,8 @@ function glass(face){
     c.arc(x,y,r,0,Math.PI*2);
     c.fill();
   }
-  const reflection=gradient(92,192,[0,'#fff9'],[.23,'#ffeedb1c'],[.235,'#0002'],
+  gradient(92,192,[0,'#fff9'],[.23,'#ffeedb1c'],[.235,'#0002'],
     [.62,'#0000'],[.95,'#fff1'],[1,'#fff9']);
-  inset(10,13,reflection,'#fff6',2);
-  inset(16,10,'transparent','#fff3');
   c.fillStyle='#fff8';
   for(const [x,y,r] of [[37,31,2],[44,27,1.4],[155,43,2.7],[160,38,1],[26,152,1.4]]){
     c.beginPath();
@@ -62,6 +69,37 @@ function glass(face){
   }
 
   return tile;
+}
+
+// Tiles of the same color and tilt can share a single clipped image.
+function glass(face,rim){
+  const liquid=water(face);
+  const flat=texture(192),tilted=texture(192);
+  let lastRoll;
+  function fill(tile,roll){
+    const ctx=tile.getContext('2d');
+    ctx.drawImage(rim,0,0);
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(11,11,170,170,11);
+    ctx.clip();
+    ctx.translate(96,96);
+    ctx.rotate(roll);
+    ctx.drawImage(liquid,-128,-128);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.roundRect(16,16,160,160,10);
+    ctx.strokeStyle='#fff3';
+    ctx.lineWidth=2;
+    ctx.stroke();
+  }
+  fill(flat,0);
+  return roll=>{
+    if(!roll) return flat;
+    if(roll!==lastRoll) fill(tilted,roll);
+    lastRoll=roll;
+    return tilted;
+  };
 }
 
 // A fixed camera looks slightly down at the front and right faces.
@@ -82,7 +120,11 @@ function surface(tile,spin,angle){
   const u=transform(tile.u),v=transform(tile.v);
   const corner=(i,j)=>project(add(add(p,u,i),v,j));
   const corners=[corner(-.5,-.5),corner(.5,-.5),corner(.5,.5),corner(-.5,.5)];
-  return {tile,corners,shade:Math.max(0,.19-.13*light-.12*n[1])};
+  // Transport the front face's down direction onto this plane. At the
+  // top it points toward the viewer, and on the sides it points down.
+  const vertical=[0,-1,n[1]/(1+n[2])];
+  const roll=spin && tile.face?Math.atan2(-dot(u,vertical),dot(v,vertical)):0;
+  return {tile,corners,roll,n,shade:Math.max(0,.19-.13*light-.12*n[1])};
 }
 const visible=tiles.map(tile=>surface(tile)).filter(Boolean);
 
@@ -111,16 +153,14 @@ function swipe({tile,corners},dx,dy){
 
 export function createBoard(canvas,onTurn,canTurn,onMotion){
   const ctx=canvas.getContext('2d');
-  const materials={};
-  for(const f in colors) materials[f]=glass(f);
-  const inside=glass();
+  const rim=frame(),materials={};
+  for(const f in colors) materials[f]=glass(f,rim);
   let state,motion,drag,preview,blocks;
 
-  function paint(ctx,{tile,corners,shade}){
+  function paint(ctx,{tile,corners,shade,roll,n}){
     const size=canvas.width;
     const [a,b,c,d]=corners;
-    // Fill the exact outline behind the glass. Shading by opacity over
-    // this dark base avoids a clip mask and a second pass over the image.
+    // Fill the projected outline, then shade the glass over this dark base.
     const ux=(b[0]+c[0]-a[0]-d[0])/2,uy=(b[1]+c[1]-a[1]-d[1])/2;
     const vx=(d[0]+c[0]-a[0]-b[0])/2,vy=(d[1]+c[1]-a[1]-b[1])/2;
     ctx.setTransform(size,0,0,size,0,0);
@@ -135,14 +175,19 @@ export function createBoard(canvas,onTurn,canTurn,onMotion){
     ctx.fill();
     ctx.globalAlpha=1-shade;
     ctx.transform(ux,uy,vx,vy,(a[0]+b[0]+c[0]+d[0])/4,(a[1]+b[1]+c[1]+d[1])/4);
-    ctx.drawImage(tile.face?materials[state[tile.index]]:inside,-.49,-.49,.98,.98);
+    const image=tile.face?materials[state[tile.index]](roll):rim;
+    ctx.drawImage(image,-.49,-.49,.98,.98);
     if(tile.index%9===4){
-      ctx.globalAlpha=1;
+      // A middle turn moves a center between two face labels.
+      const alignment=Math.max(...n);
+      if(alignment<=.75) return;
+      ctx.globalAlpha=(alignment-.75)*4;
+      ctx.rotate(roll);
       ctx.scale(1/192,1/192);
       ctx.font='bold 66px Arial';
       ctx.textAlign='center';
       ctx.fillStyle='#140906bb';
-      ctx.fillText(tile.face,0,25);
+      ctx.fillText(['R','U','F'][n.indexOf(alignment)],0,25);
     }
   }
 

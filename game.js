@@ -1,5 +1,5 @@
 import {centers,normalized,solved,turn,angleOf,scramble} from './geometry.js?fixed';
-import {createBoard,colors} from './board.js?fixed';
+import {createBoard,colors} from './board.js?liquid';
 
 export function createGame(onMotion){
   const $=id=>document.getElementById(id);
@@ -70,12 +70,17 @@ export function createGame(onMotion){
     busy=true;
     const face=move[0];
     const end=commit?angleOf(move):0;
+    const manualDuration=start?Math.min(190,Math.abs(end-start)*140):240;
     const duration=start===end || document.documentElement.classList.contains('paused')?0:
-      mixing?80:auto?350:queue.length?90:start?Math.min(190,Math.abs(end-start)*140):190;
+      mixing?80:auto?350:queue.length?120:manualDuration;
     if(!auto) update(mixing?'Scrambling…':progress());
-    const begin=performance.now();
+    // A late frame after idle must not consume the rest of the turn.
+    const maxStep=start?32:Math.min(32,duration/6);
+    let previous=performance.now(),elapsed=0;
     function frame(now){
-      const t=duration?Math.min(1,Math.max(0,(now-begin)/duration)):1;
+      elapsed+=Math.min(Math.max(0,now-previous),maxStep);
+      previous=now;
+      const t=duration?Math.min(1,elapsed/duration):1;
       if(t<1){
         const angle=start+(end-start)*(.5-.5*Math.cos(Math.PI*t));
         board.draw(state,{face,angle});
@@ -103,7 +108,7 @@ export function createGame(onMotion){
       }else if(auto) suggest();
       else update(progress()+(commit && count?' · '+display(move):''));
     }
-    frame(begin);
+    frame(previous);
   }
   function manual(move,angle=0,commit=true){
     if(mixing || auto || board.dragging) return;
