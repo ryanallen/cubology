@@ -61,13 +61,26 @@ export function turn(state,move){
   return permutations[move].map(i=>state[i]).join('');
 }
 
-export function scramble(){
+// Sample legal cubie permutations and orientations, excluding the solved
+// state and its 18 neighbors. The worker finds the notation independently.
+const tooClose=new Set([solved]);
+for(const face in faces) for(const suffix of ['',"'","2"]) tooClose.add(turn(solved,face+suffix));
+export function randomState(){
+  let state;
+  do state=Cube.random().asString(); while(tooClose.has(state));
+  return state;
+}
+
+// After a slice solve, bring white up and green forward one layer at a time.
+// That keeps every scramble reproducible from the same starting orientation.
+export function align(state){
+  const axes={x:"R M' L'",y:"U E' D'",z:"F S B'"};
   const moves=[];
-  let last;
-  for(let i=0;i<25;i++){
-    const choices=Object.keys(faces).filter(f=>!last || !dot(faces[f][0],faces[last][0]));
-    last=choices[Math.floor(Math.random()*choices.length)];
-    moves.push(last+['',"'",'2'][Math.floor(Math.random()*3)]);
+  for(const rotation of Cube.fromString(state).upright().split(' ')){
+    if(!rotation) continue;
+    const layers=axes[rotation[0]];
+    if(rotation[1]==='2') moves.push(...layers.split(' ').map(m=>m[0]+'2'));
+    else moves.push(...(rotation[1]?Cube.inverse(layers):layers).split(' '));
   }
   return moves;
 }

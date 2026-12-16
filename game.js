@@ -1,5 +1,6 @@
-import {layers,centers,normalized,solved,turn,angleOf,scramble} from './geometry.js?fixed';
-import {createBoard,colors} from './board.js?flight';
+import {layers,centers,normalized,solved,turn,angleOf,randomState,align} from './geometry.js?practice';
+import {createBoard,colors} from './board.js?practice';
+import {createPractice} from './practice.js';
 
 function createGame(){
   const $=id=>document.getElementById(id);
@@ -7,7 +8,9 @@ function createGame(){
   const board=createBoard(puzzle,$('reflection'),manual);
   const hint=$('hint'),solve=$('solve'),status=$('turns');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let state=scramble().reduce(turn,solved);
+  let state=randomState();
+  const practice=createPractice(state,()=>board.dragging);
+  let next;
   let position=normalized(state),worker,solution=[],pending=false,auto=false;
   let busy=false,mixing=false,timer;
   const queue=[];
@@ -44,6 +47,10 @@ function createGame(){
   function celebrate(){
     auto=false;
     mixing=true;
+    practice.finish();
+    next={state:randomState()};
+    prepare();
+    worker?.postMessage({scramble:next.state});
     update();
     light(puzzle);
     const pulse=bloom.animate(reduced.matches?[{opacity:.48},{opacity:.48}]:
@@ -74,8 +81,22 @@ function createGame(){
   }
   function shuffle(){
     solution=[];
-    queue.push(...scramble());
+    if(!next.scramble){
+      // Even a slow or unavailable worker must never strand a solved board.
+      state=next.state;
+      position=state;
+      board.draw(state);
+      finishShuffle();
+      update();
+      return;
+    }
+    queue.push(...align(state),...next.scramble.split(' '));
     animate(queue.shift(),0,true);
+  }
+  function finishShuffle(){
+    mixing=false;
+    practice.reset(state,next.scramble);
+    next=null;
   }
   const names={U:'top',D:'bottom',L:'left',R:'right',F:'front',B:'back'};
   function message(move){
@@ -94,8 +115,13 @@ function createGame(){
   function prepare(){
     if(worker) return;
     try{
-      worker=new Worker(new URL('./solver.js?fixed',import.meta.url));
+      worker=new Worker(new URL('./solver.js?practice',import.meta.url));
       worker.onmessage=({data})=>{
+        if(data.scramble){
+          if(next?.state===data.state) next.scramble=data.scramble;
+          else practice.notation(data.state,data.scramble);
+          return;
+        }
         if(data.state!==position || !pending) return;
         pending=false;
         solution=data.moves;
@@ -107,6 +133,7 @@ function createGame(){
   function failed(){
     worker?.terminate();
     worker=null;
+    practice.unavailable();
     const waiting=pending;
     auto=pending=false;
     if(waiting) update('Could not find a move. Try again.');
@@ -161,18 +188,23 @@ function createGame(){
     const move=solution[0];
     update(auto?'':message(move));
     if(auto) timer=setTimeout(()=>animate(move,0,true),reduced.matches?120:35);
-    else if(!board.dragging) previewMove(move);
+    else if(!board.dragging){
+      practice.assist();
+      previewMove(move);
+    }
   }
   function animate(move,start,commit){
     busy=true;
+    if(auto) practice.automatic(move);
     const face=move[0];
     const end=commit?angleOf(move):0;
     const manualDuration=start?Math.min(190,Math.abs(end-start)*140):240;
+    const fast=practice.enabled && !auto && !mixing;
     const duration=start===end || reduced.matches?0:
-      mixing?65:auto?(move[1]==='2'?205:155):queue.length?120:manualDuration;
+      mixing?65:auto?(move[1]==='2'?205:155):fast?(queue.length?45:75):queue.length?120:manualDuration;
     if(!auto && !mixing) update();
     // A late frame after idle must not consume the rest of the turn.
-    const maxStep=start?32:Math.min(32,duration/(mixing?3:6));
+    const maxStep=start?32:Math.min(32,duration/(mixing || fast?3:6));
     let previous=performance.now(),elapsed=0;
     function frame(now){
       elapsed+=Math.min(Math.max(0,now-previous),maxStep);
@@ -187,6 +219,7 @@ function createGame(){
       if(commit){
         state=turn(state,move);
         position=normalized(state);
+        practice.show(state);
         // Keep a hint only along the verified solution, including a half
         // turn played by hand as two separate quarter turns.
         if(solution[0]===move) solution.shift();
@@ -196,15 +229,16 @@ function createGame(){
       busy=false;
       if(queue.length) return animate(queue.shift(),0,true);
       board.draw(state,null,reduced.matches?null:{face,angle:end});
-      mixing=false;
+      if(mixing) finishShuffle();
       if(commit && position===solved) return celebrate();
       if(auto) suggest();
       else update();
     }
     frame(previous);
   }
-  function manual(move,angle=0,commit=true){
-    if(mixing || auto || board.dragging) return;
+  function manual(move,angle=0,commit=true,started=performance.now()){
+    if(mixing || auto || board.dragging || practice.complete) return;
+    if(commit) practice.move(move,started);
     if(busy){
       queue.push(move);
       return;
@@ -220,7 +254,7 @@ function createGame(){
     suggest();
   };
   document.addEventListener('keydown',e=>{
-    if(e.altKey || e.ctrlKey || e.metaKey) return;
+    if(e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]')) return;
     const face=e.key.toUpperCase();
     if(!Object.hasOwn(layers,face)) return;
     if(!e.repeat){
@@ -232,7 +266,7 @@ function createGame(){
   board.draw(state);
   update();
   prepare();
-  worker?.postMessage(null);
+  worker?.postMessage({scramble:state});
 }
 
 createGame();

@@ -1,4 +1,4 @@
-import {faces,layers,tiles,add,dot,cross,rotate} from './geometry.js?fixed';
+import {faces,layers,tiles,add,dot,cross,rotate} from './geometry.js?practice';
 import {flight} from './flight.js';
 
 export const colors={
@@ -209,6 +209,37 @@ const pieces=flight.map(([home,velocity,rotation])=>{
     tiles.find(t=>t.face===face && t.pos.every((n,i)=>n===home[i])) || {normal,u,v});
   return {home,velocity,axis,angle,sides};
 });
+
+// Control diagrams share the board's camera, layer axes and hidden faces.
+export function drawKey(canvas,face,angle=0){
+  const ctx=canvas.getContext('2d');
+  const {axis,depth}=layers[face];
+  const sign=Math.sign(dot(axis,eye));
+  ctx.setTransform(canvas.width,0,0,canvas.width,0,0);
+  ctx.clearRect(0,0,1,1);
+  ctx.lineWidth=.015;
+  ctx.lineJoin='round';
+  ctx.strokeStyle='#101114';
+  for(const layer of [-sign,0,sign]){
+    const active=layer===depth;
+    for(const {home,sides} of pieces){
+      if(dot(home,axis)!==layer) continue;
+      for(const side of sides){
+        const view=surface({...side,pos:home},active?axis:null,angle);
+        if(!view) continue;
+        const {corners,shade}=view;
+        const tone=Math.max(0,1-shade*3-Math.abs(corners[1][1]-corners[0][1])*.6);
+        ctx.fillStyle=!side.face?'#17191b':active
+          ?`hsl(43 88% ${49+tone*34}%)`:`hsl(220 6% ${20+tone*21}%)`;
+        ctx.beginPath();
+        for(const point of corners) ctx.lineTo(...point);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+}
 
 function hit(x,y){
   return visible.find(({corners})=>corners.every(([a,b],i)=>{
@@ -506,6 +537,7 @@ export function createBoard(canvas,reflection,onTurn){
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!drag.dir){
       if(Math.hypot(dx,dy)<7) return;
+      drag.started=performance.now();
       drag.dir=swipe(drag.target,dx,dy);
       drag.face=drag.dir.face;
     }
@@ -527,11 +559,11 @@ export function createBoard(canvas,reflection,onTurn){
     cancelAnimationFrame(preview);
     preview=0;
     if(e.type==='pointerup') track(e);
-    const {face,angle,width}=drag;
+    const {face,angle,width,started}=drag;
     drag=null;
     if(!face) return;
     const commit=e.type==='pointerup' && Math.abs(angle)>Math.min(.3,7*17/width);
-    onTurn(face+(angle>0?"'":''),angle,commit);
+    onTurn(face+(angle>0?"'":''),angle,commit,started);
   }
   input.onpointerup=input.onpointercancel=input.onlostpointercapture=release;
   return {

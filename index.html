@@ -9,8 +9,9 @@
 <meta name="theme-color" content="#060708">
 <link rel="icon" href="mark.svg">
 <link rel="preload" as="font" type="font/woff2" href="jost-latin.woff2" crossorigin>
-<link rel="stylesheet" href="style.css?glass">
-<script type="module" src="game.js?flight"></script>
+<link rel="stylesheet" href="style.css?practice">
+<script defer src="vendor/cubejs/cube.js"></script>
+<script type="module" src="game.js?practice"></script>
 </head>
 <body>
 <main aria-label="Play the cube">
@@ -19,11 +20,57 @@
       <canvas id="puzzle" tabindex="0" aria-label="3 by 3 Rubik's Cube" aria-description="Drag a row or column. Use U, D, L, R, F, B, M, E or S to turn a layer. Hold Shift to reverse."></canvas>
     </div>
     <output id="turns"></output>
+    <section id="practice" aria-label="Practice" hidden>
+      <canvas id="liveNet" width="384" height="288" aria-label="All six faces"></canvas>
+      <div class="clock"><span id="elapsed" role="timer">0.000</span><span id="timing"></span></div>
+      <div class="sequence">
+        <span id="notation" title="Start with white on top and green in front"></span>
+        <button id="copy" aria-label="Copy scramble" title="Copy scramble" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>
+        </button>
+      </div>
+      <div class="caption"><span id="copyStatus" role="status">Random state · 2+ moves from solved</span>
+        <button id="review" hidden>Last solve ›</button>
+      </div>
+    </section>
+    <div class="tools">
+      <button id="timer" aria-label="Practice" title="Practice (P)" aria-keyshortcuts="p" aria-pressed="false" aria-controls="practice">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v4m6 2 2-2m-8 8 3-4"/></svg>
+      </button>
+      <button id="keys" aria-label="Controls" title="Controls (?)" aria-haspopup="dialog" aria-controls="guide">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 9h.3M8.5 9h.3M12 9h.3M15.5 9h.3M19 9h.3M5 12h.3M8.5 12h.3M12 12h.3M15.5 12h.3M19 12h.3M8 15.5h8"/></svg>
+      </button>
+    </div>
     <div class="controls">
       <button id="hint" disabled>Hint</button>
       <button id="solve" disabled>Solve</button>
       <button id="watch" disabled>Watch</button>
     </div>
 </main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <button class="close" aria-label="Close controls">×</button>
+  <h2 id="guideTitle">Controls</h2>
+  <p>Drag a layer or press its key. Hold Shift to reverse.</p>
+  <div id="moves"></div>
+  <p>Tap a cube or press a key to preview a turn.</p>
+  <div class="shortcuts"><span><kbd>P</kbd> Practice</span><span><kbd>?</kbd> Controls</span></div>
+</dialog>
+<dialog id="result" aria-labelledby="resultTitle">
+  <button class="close" aria-label="Close solve details">×</button>
+  <h2 id="resultTitle">Last solve</h2>
+  <div class="history">
+    <button id="older" aria-label="Previous solve">‹</button>
+    <div id="finalTime"></div>
+    <button id="newer" aria-label="Next solve">›</button>
+  </div>
+  <div id="metrics"></div>
+  <div id="averages"></div>
+  <canvas id="net" width="384" height="288" aria-label="Starting position"></canvas>
+  <h3>Scramble</h3>
+  <p id="previous"></p>
+  <h3>Moves</h3>
+  <p id="record"></p>
+  <button id="copyResult">Copy solve</button>
+</dialog>
 </body>
 </html>
