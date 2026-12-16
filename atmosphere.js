@@ -1,6 +1,4 @@
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const motion = document.querySelector('#motion');
-let paused = reduced.matches;
 let update, resume;
 let turning=false;
 
@@ -17,11 +15,8 @@ export function cubeMotion(active){
 }
 
 function sync(){
-  const running = !turning && !paused && !document.hidden && !document.querySelector('dialog[open]');
+  const running = !turning && !reduced.matches && !document.hidden;
   update?.({running});
-  document.documentElement.classList.toggle('paused',paused);
-  motion.setAttribute('aria-label',motion.title=paused?'Resume motion':'Pause motion');
-  motion.querySelector('path').setAttribute('d',paused?'M4 2L18 10L4 18Z':'M4 2h4v16H4zM12 2h4v16h-4z');
 }
 
 async function setup(){
@@ -48,7 +43,7 @@ async function setup(){
     update?.({size:[fire.clientWidth,fire.clientHeight,devicePixelRatio]});
   }).observe(fire);
   addEventListener('pointermove',e=>{
-    if(!turning && !paused && !document.querySelector('dialog[open]'))
+    if(!turning && !reduced.matches)
       update?.({eye:[e.clientX/innerWidth*2-1,e.clientY/innerHeight*2-1]});
   },{passive:true});
   sync();
@@ -56,19 +51,14 @@ async function setup(){
 
 export function animate(){
   let started=false;
-  function toggle(off){
-    paused=off;
-    if(!started && !paused){
+  function refresh(){
+    if(!started && !reduced.matches){
       started=true;
-      setup().catch(()=>{motion.hidden=true});
+      setup().catch(()=>{document.querySelector('#fire').classList.remove('ready')});
     }
     sync();
   }
-  motion.onclick=()=>toggle(!paused);
-  reduced.addEventListener('change',()=>toggle(reduced.matches));
+  reduced.addEventListener('change',refresh);
   document.addEventListener('visibilitychange',sync);
-  const observer=new MutationObserver(sync);
-  for(const dialog of document.querySelectorAll('dialog'))
-    observer.observe(dialog,{attributes:true,attributeFilter:['open']});
-  toggle(paused);
+  refresh();
 }

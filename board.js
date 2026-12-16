@@ -124,7 +124,7 @@ function surface(tile,spin,angle){
   // top it points toward the viewer, and on the sides it points down.
   const vertical=[0,-1,n[1]/(1+n[2])];
   const roll=spin && tile.face?Math.atan2(-dot(u,vertical),dot(v,vertical)):0;
-  return {tile,corners,roll,n,shade:Math.max(0,.19-.13*light-.12*n[1])};
+  return {tile,corners,roll,shade:Math.max(0,.19-.13*light-.12*n[1])};
 }
 const visible=tiles.map(tile=>surface(tile)).filter(Boolean);
 
@@ -157,7 +157,7 @@ export function createBoard(canvas,onTurn,canTurn,onMotion){
   for(const f in colors) materials[f]=glass(f,rim);
   let state,motion,drag,preview,blocks;
 
-  function paint(ctx,{tile,corners,shade,roll,n}){
+  function paint(ctx,{tile,corners,shade,roll}){
     const size=canvas.width;
     const [a,b,c,d]=corners;
     // Fill the projected outline, then shade the glass over this dark base.
@@ -177,18 +177,6 @@ export function createBoard(canvas,onTurn,canTurn,onMotion){
     ctx.transform(ux,uy,vx,vy,(a[0]+b[0]+c[0]+d[0])/4,(a[1]+b[1]+c[1]+d[1])/4);
     const image=tile.face?materials[state[tile.index]](roll):rim;
     ctx.drawImage(image,-.49,-.49,.98,.98);
-    if(tile.index%9===4){
-      // A middle turn moves a center between two face labels.
-      const alignment=Math.max(...n);
-      if(alignment<=.75) return;
-      ctx.globalAlpha=(alignment-.75)*4;
-      ctx.rotate(roll);
-      ctx.scale(1/192,1/192);
-      ctx.font='bold 66px Arial';
-      ctx.textAlign='center';
-      ctx.fillStyle='#140906bb';
-      ctx.fillText(['R','U','F'][n.indexOf(alignment)],0,25);
-    }
   }
 
   // Cache the stationary pieces behind and in front of the turning layer.
