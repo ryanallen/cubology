@@ -7,7 +7,8 @@ function createGame(){
   const board=createBoard(puzzle,$('reflection'),manual);
   const mix=$('scramble'),hint=$('hint'),solve=$('solve'),status=$('turns');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let state=solved,position=solved,worker,solution=[],pending=false,auto=false;
+  let state=scramble().reduce(turn,solved);
+  let position=normalized(state),worker,solution=[],pending=false,auto=false;
   let busy=false,mixing=false,timer;
   const queue=[];
   let audio,horn,glow;
@@ -55,10 +56,6 @@ function createGame(){
       note.connect(audio.destination);
       note.start();
     });
-  }
-  // Keep the next puzzle tied to this tab's history entry.
-  function rememberSolve(solved){
-    if(!!history.state?.solved!==solved) history.replaceState({...history.state,solved},'');
   }
   const names={U:'top',D:'bottom',L:'left',R:'right',F:'front',B:'back'};
   function message(move){
@@ -181,10 +178,7 @@ function createGame(){
       if(queue.length) return animate(queue.shift(),0,true);
       board.draw(state);
       mixing=false;
-      if(commit){
-        rememberSolve(position===solved);
-        if(position===solved) celebrate();
-      }
+      if(commit && position===solved) celebrate();
       if(position===solved) auto=false;
       if(auto) suggest();
       else update();
@@ -204,7 +198,6 @@ function createGame(){
     if(board.dragging) return;
     stop();
     solution=[];
-    rememberSolve(false);
     mixing=true;
     const moves=scramble();
     queue.push(...moves.splice(-5));
@@ -229,11 +222,9 @@ function createGame(){
     e.preventDefault();
   });
   board.draw(state);
-  mix.addEventListener('click',()=>{
-    prepare();
-    worker?.postMessage(null);
-  },{once:true});
-  if(history.state?.solved) mix.click();
+  update();
+  prepare();
+  worker?.postMessage(null);
 }
 
 createGame();
