@@ -1,14 +1,65 @@
 import {layers,centers,normalized,solved,turn,angleOf,scramble} from './geometry.js?fixed';
-import {createBoard,colors} from './board.js?plain';
+import {createBoard,colors} from './board.js?glass';
 
-export function createGame(){
+function createGame(){
   const $=id=>document.getElementById(id);
-  const board=createBoard($('puzzle'),manual);
+  const puzzle=$('puzzle');
+  const board=createBoard(puzzle,$('reflection'),manual);
   const mix=$('scramble'),hint=$('hint'),solve=$('solve'),status=$('turns');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let state=solved,position=solved,worker,solution=[],pending=false,auto=false;
   let busy=false,mixing=false,timer;
   const queue=[];
+  let audio,horn,glow;
+  // Unlock playback during a gesture, even if the last turn happens later.
+  function enableSound(){
+    if(!window.AudioContext) return;
+    try{
+      if(!audio){
+        audio=new AudioContext();
+        horn=fetch('./horn.wav').then(r=>r.arrayBuffer())
+          .then(data=>audio.decodeAudioData(data)).catch(()=>null);
+      }
+      if(audio.state==='suspended') audio.resume().catch(()=>{});
+    }catch{}
+  }
+  puzzle.parentElement.addEventListener('pointerdown',()=>{
+    glow?.cancel();
+    clearPreview();
+  },true);
+  puzzle.parentElement.addEventListener('pointerup',enableSound,true);
+  solve.addEventListener('click',enableSound);
+
+  const bloom=document.createElement('canvas');
+  bloom.width=bloom.height=384;
+  bloom.className='bloom';
+  bloom.setAttribute('aria-hidden','true');
+  puzzle.after(bloom);
+  function light(source){
+    const c=bloom.getContext('2d');
+    c.clearRect(0,0,384,384);
+    c.filter='blur(14px) brightness(190%)';
+    c.drawImage(source,32,32,320,320);
+    c.filter='blur(2px)';
+    c.drawImage(source,32,32,320,320);
+  }
+  function celebrate(){
+    light(puzzle);
+    glow=bloom.animate(reduced.matches?[{opacity:.48},{opacity:.48}]:
+      [{opacity:0},{opacity:.93,offset:.15},{opacity:.38,offset:.44},{opacity:0}],1150);
+    const pulse=glow;
+    horn?.then(buffer=>{
+      if(!buffer || pulse.playState!=='running' || audio.state!=='running') return;
+      const note=audio.createBufferSource();
+      note.buffer=buffer;
+      note.connect(audio.destination);
+      note.start();
+    });
+  }
+  // Keep the next puzzle tied to this tab's history entry.
+  function rememberSolve(solved){
+    if(!!history.state?.solved!==solved) history.replaceState({...history.state,solved},'');
+  }
   const names={U:'top',D:'bottom',L:'left',R:'right',F:'front',B:'back'};
   function message(move){
     const face=move[0],color=colors[centers(state)[face]][0];
@@ -44,11 +95,45 @@ export function createGame(){
     if(waiting) update('Could not find a move. Try again.');
   }
   function stop(){
+    clearPreview();
     clearTimeout(timer);
     auto=pending=false;
     if(!busy) update();
   }
+  let preview,hold;
+  function clearPreview(){
+    if(!preview && !hold) return;
+    cancelAnimationFrame(preview);
+    clearTimeout(hold);
+    preview=hold=0;
+    bloom.style.opacity='';
+    board.draw(state);
+  }
+  function previewMove(move){
+    const face=move[0];
+    const twice=move[1]==='2';
+    const tilt=move[1]==="'" ? .31 : -.31;
+    function show(angle,intensity){
+      light(board.draw(state,{face,angle,highlight:true}));
+      bloom.style.opacity=intensity;
+    }
+    if(reduced.matches){
+      show(0,.9);
+      hold=setTimeout(clearPreview,1300);
+      return;
+    }
+    const start=performance.now();
+    function frame(now){
+      const t=Math.max(0,now-start)/(twice?830:1100);
+      if(t>=(twice?2:1)) return clearPreview();
+      const ease=.5-.5*Math.cos(2*Math.PI*t);
+      show(tilt*ease,Math.min(1,ease*2));
+      preview=requestAnimationFrame(frame);
+    }
+    preview=requestAnimationFrame(frame);
+  }
   function suggest(){
+    clearPreview();
     if(!solution.length){
       pending=true;
       update('Finding a move…');
@@ -58,15 +143,17 @@ export function createGame(){
     }
     const move=solution[0];
     update(auto?'':message(move));
-    if(auto) timer=setTimeout(()=>animate(move,0,true),330);
+    if(auto) timer=setTimeout(()=>animate(move,0,true),reduced.matches?120:35);
+    else if(!board.dragging) previewMove(move);
   }
   function animate(move,start,commit){
     busy=true;
+    glow?.cancel();
     const face=move[0];
     const end=commit?angleOf(move):0;
     const manualDuration=start?Math.min(190,Math.abs(end-start)*140):240;
     const duration=start===end || reduced.matches?0:
-      mixing?80:auto?350:queue.length?120:manualDuration;
+      mixing?80:auto?(move[1]==='2'?205:155):queue.length?120:manualDuration;
     if(!auto) update();
     // A late frame after idle must not consume the rest of the turn.
     const maxStep=start?32:Math.min(32,duration/6);
@@ -94,6 +181,10 @@ export function createGame(){
       if(queue.length) return animate(queue.shift(),0,true);
       board.draw(state);
       mixing=false;
+      if(commit){
+        rememberSolve(position===solved);
+        if(position===solved) celebrate();
+      }
       if(position===solved) auto=false;
       if(auto) suggest();
       else update();
@@ -113,6 +204,7 @@ export function createGame(){
     if(board.dragging) return;
     stop();
     solution=[];
+    rememberSolve(false);
     mixing=true;
     const moves=scramble();
     queue.push(...moves.splice(-5));
@@ -130,7 +222,10 @@ export function createGame(){
     if(e.altKey || e.ctrlKey || e.metaKey) return;
     const face=e.key.toUpperCase();
     if(!Object.hasOwn(layers,face)) return;
-    if(!e.repeat) manual(face+(e.shiftKey?"'":''));
+    if(!e.repeat){
+      enableSound();
+      manual(face+(e.shiftKey?"'":''));
+    }
     e.preventDefault();
   });
   board.draw(state);
@@ -138,6 +233,7 @@ export function createGame(){
     prepare();
     worker?.postMessage(null);
   },{once:true});
+  if(history.state?.solved) mix.click();
 }
 
 createGame();

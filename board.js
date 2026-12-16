@@ -111,14 +111,20 @@ function project(p){
   return [.5+dot(p,right)*scale,.5+dot(p,down)*scale];
 }
 
-function surface(tile,spin,angle){
+// The camera reflected across the bottom of the cube sees the underside.
+const mirrorEye=[eye[0],-eye[1]-3/distance,eye[2]];
+function surface(tile,spin,angle,mirror=false){
   const transform=v=>spin?rotate(v,spin,angle):v;
   const n=transform(tile.normal);
   const p=add(transform(tile.pos),n,.5);
   const light=dot(n,eye);
-  if(light*distance<=dot(n,p)) return;
+  if(dot(n,mirror?mirrorEye:eye)*distance<=dot(n,p)) return;
   const u=transform(tile.u),v=transform(tile.v);
-  const corner=(i,j)=>project(add(add(p,u,i),v,j));
+  function corner(i,j){
+    const point=add(add(p,u,i),v,j);
+    if(mirror) point[1]=-3-point[1];
+    return project(point);
+  }
   const corners=[corner(-.5,-.5),corner(.5,-.5),corner(.5,.5),corner(-.5,.5)];
   // Transport the front face's down direction onto this plane. At the
   // top it points toward the viewer, and on the sides it points down.
@@ -127,6 +133,7 @@ function surface(tile,spin,angle){
   return {tile,corners,roll,shade:Math.max(0,.19-.13*light-.12*n[1])};
 }
 const visible=tiles.map(tile=>surface(tile)).filter(Boolean);
+const reflected=tiles.map(tile=>surface(tile,null,0,true)).filter(Boolean);
 
 function hit(x,y){
   return visible.find(({corners})=>corners.every(([a,b],i)=>{
@@ -151,8 +158,9 @@ function swipe({tile,corners},dx,dy){
   return choices[0].score>choices[1].score?choices[0]:choices[1];
 }
 
-export function createBoard(canvas,onTurn){
+export function createBoard(canvas,reflection,onTurn){
   const ctx=canvas.getContext('2d');
+  const mirror=reflection.getContext('2d');
   // Limit pointer input to the six projected corners. The canvas stays
   // unclipped so a turning slice can extend beyond the resting cube.
   const input=document.createElement('div');
@@ -164,15 +172,16 @@ export function createBoard(canvas,onTurn){
   canvas.after(input);
   const rim=frame(),materials={};
   for(const f in colors) materials[f]=glass(f,rim);
+  const highlight=texture(256).getContext('2d');
   let state,motion,drag,preview,blocks;
 
   function paint(ctx,{tile,corners,shade,roll}){
-    const size=canvas.width;
+    const size=ctx.canvas.width;
     const [a,b,c,d]=corners;
     // Fill the projected outline, then shade the glass over this dark base.
     const ux=(b[0]+c[0]-a[0]-d[0])/2,uy=(b[1]+c[1]-a[1]-d[1])/2;
     const vx=(d[0]+c[0]-a[0]-b[0])/2,vy=(d[1]+c[1]-a[1]-b[1])/2;
-    ctx.setTransform(size,0,0,size,0,0);
+    ctx.setTransform(size,0,0,size,0,ctx===mirror?-.65*size:0);
     ctx.globalAlpha=1;
     ctx.fillStyle='#080306';
     ctx.beginPath();
@@ -186,6 +195,53 @@ export function createBoard(canvas,onTurn){
     ctx.transform(ux,uy,vx,vy,(a[0]+b[0]+c[0]+d[0])/4,(a[1]+b[1]+c[1]+d[1])/4);
     const image=tile.face?materials[state[tile.index]](roll):rim;
     ctx.drawImage(image,-.49,-.49,.98,.98);
+  }
+
+  // Fade from the two edges that touch the glass, following their slopes.
+  const fade=document.createElement('canvas');
+  function sizeReflection(size){
+    const w=Math.min(640,Math.round(size*.6));
+    reflection.width=fade.width=w;
+    reflection.height=fade.height=Math.round(w*.5);
+    const mask=fade.getContext('2d');
+    const [cx,cy]=project([1.5,-1.5,1.5]);
+    mask.setTransform(w,0,0,w,0,-.65*w);
+    for(const [x,y] of [project([-1.5,-1.5,1.5]),project([1.5,-1.5,-1.5])]){
+      const slope=(y-cy)/(x-cx);
+      const g=mask.createLinearGradient(cx,cy,cx-slope*.17,cy+.17);
+      g.addColorStop(0,'#fff');
+      g.addColorStop(.38,'#fff6');
+      g.addColorStop(1,'transparent');
+      mask.fillStyle=g;
+      mask.fillRect(x<cx?0:cx,.65,x<cx?cx:1-cx,.5);
+    }
+  }
+  function reflect(turn){
+    mirror.resetTransform();
+    mirror.clearRect(0,0,reflection.width,reflection.height);
+    if(!turn){
+      for(const view of reflected) paint(mirror,view);
+    }else{
+      const {axis,depth}=layers[turn.face];
+      const sign=Math.sign(dot(axis,mirrorEye));
+      for(const side of [-sign,0,sign]){
+        if(side===depth){
+          for(const tile of blocks.moving){
+            const view=surface(tile,axis,turn.angle,true);
+            if(view) paint(mirror,view);
+          }
+        }else{
+          for(const view of reflected){
+            if(dot(view.tile.pos,axis)===side) paint(mirror,view);
+          }
+        }
+      }
+    }
+    mirror.resetTransform();
+    mirror.globalAlpha=1;
+    mirror.globalCompositeOperation='destination-in';
+    mirror.drawImage(fade,0,0);
+    mirror.globalCompositeOperation='source-over';
   }
 
   // Cache the stationary pieces behind and in front of the turning layer.
@@ -230,21 +286,39 @@ export function createBoard(canvas,onTurn){
     motion=turn;
     ctx.resetTransform();
     ctx.clearRect(0,0,canvas.width,canvas.height);
+    if(turn) blocks??=split(turn.face);
+    reflect(turn);
     if(!turn){
       for(const projected of visible) paint(ctx,projected);
       return;
     }
-    blocks??=split(turn.face);
     ctx.globalAlpha=1;
     if(blocks.back) ctx.drawImage(blocks.back,0,0);
+    if(turn.highlight){
+      highlight.resetTransform();
+      highlight.clearRect(0,0,256,256);
+    }
     for(const tile of blocks.moving){
       const projected=surface(tile,blocks.axis,turn.angle);
-      if(projected) paint(ctx,projected);
+      if(!projected) continue;
+      paint(ctx,projected);
+      if(turn.highlight) paint(highlight,projected);
     }
     if(blocks.front){
       ctx.resetTransform();
       ctx.globalAlpha=1;
       ctx.drawImage(blocks.front,0,0);
+    }
+    if(turn.highlight){
+      // Hide the parts of a far layer covered by stationary pieces.
+      if(blocks.front){
+        highlight.resetTransform();
+        highlight.globalAlpha=1;
+        highlight.globalCompositeOperation='destination-out';
+        highlight.drawImage(blocks.front,0,0,256,256);
+        highlight.globalCompositeOperation='source-over';
+      }
+      return highlight.canvas;
     }
   }
   new ResizeObserver(()=>{
@@ -252,6 +326,7 @@ export function createBoard(canvas,onTurn){
     const size=Math.min(1200,Math.round(canvas.clientWidth*Math.min(2,Math.max(1.25,devicePixelRatio))));
     if(canvas.width===size && canvas.height===size) return;
     canvas.width=canvas.height=size;
+    sizeReflection(size);
     blocks=null;
     draw(state,motion);
   }).observe(canvas);

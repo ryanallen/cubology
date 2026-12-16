@@ -6,15 +6,16 @@
 <title>3×3 Cube</title>
 <meta name="description" content="Drag a row or column to turn the cube. Scramble it, ask for a hint or watch it solve itself.">
 <link rel="canonical" href="https://ryanallen.com/cubology/">
-<meta name="theme-color" content="#121313">
+<meta name="theme-color" content="#060708">
 <link rel="icon" href="mark.svg">
 <link rel="preload" as="font" type="font/woff2" href="jost-latin.woff2" crossorigin>
-<link rel="stylesheet" href="style.css?plain">
-<script type="module" src="game.js?plain"></script>
+<link rel="stylesheet" href="style.css?glass">
+<script type="module" src="game.js?glass"></script>
 </head>
 <body>
 <main aria-label="Play the cube">
     <div class="board">
+      <canvas id="reflection" aria-hidden="true"></canvas>
       <canvas id="puzzle" tabindex="0" aria-label="3 by 3 Rubik's Cube" aria-description="Drag a row or column. Use U, D, L, R, F, B, M, E or S to turn a layer. Hold Shift to reverse."></canvas>
     </div>
     <output id="turns"></output>
