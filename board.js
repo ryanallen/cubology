@@ -1,4 +1,4 @@
-import {faces,tiles,add,dot,cross,rotate} from './geometry.js';
+import {layers,tiles,add,dot,cross,rotate} from './geometry.js?fixed';
 
 export const colors={
   U:['white','#fff6e6','#b5abac'], R:['red','#ff3830','#a20012'],
@@ -7,7 +7,7 @@ export const colors={
 };
 
 // Paint the glass once at high resolution, then project it onto each tile.
-function glass(face,center){
+function glass(face){
   const tile=document.createElement('canvas');
   tile.width=tile.height=192;
   const c=tile.getContext('2d');
@@ -60,130 +60,195 @@ function glass(face,center){
     c.arc(x,y,r,0,Math.PI*2);
     c.fill();
   }
-  if(center){
-    c.font='bold 66px Arial';
-    c.textAlign='center';
-    c.fillStyle='#140906bb';
-    c.fillText(face,96,121);
-  }
+
   return tile;
 }
 
-export function createBoard(canvas,onTurn,canTurn){
+// A fixed camera looks slightly down at the front and right faces.
+const yaw=-.72, pitch=.405, distance=17;
+const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+const right=[cy,0,sy],down=[-sy*sp,-cp,cy*sp],eye=[-sy*cp,sp,cy*cp];
+function project(p){
+  const scale=distance/(distance-dot(p,eye))/5.35;
+  return [.5+dot(p,right)*scale,.5+dot(p,down)*scale];
+}
+
+function surface(tile,spin,angle){
+  const transform=v=>spin?rotate(v,spin,angle):v;
+  const n=transform(tile.normal);
+  const p=add(transform(tile.pos),n,.5);
+  const light=dot(n,eye);
+  if(light*distance<=dot(n,p)) return;
+  const u=transform(tile.u),v=transform(tile.v);
+  const corner=(i,j)=>project(add(add(p,u,i),v,j));
+  const corners=[corner(-.5,-.5),corner(.5,-.5),corner(.5,.5),corner(-.5,.5)];
+  return {tile,corners,shade:Math.max(0,.19-.13*light-.12*n[1])};
+}
+const visible=tiles.map(tile=>surface(tile)).filter(Boolean);
+
+function hit(x,y){
+  return visible.find(({corners})=>corners.every(([a,b],i)=>{
+    const [c,d]=corners[(i+1)%4];
+    return (c-a)*(y-b)>=(d-b)*(x-a);
+  }));
+}
+
+// Swiping along a projected row selects the perpendicular axis and the
+// slice under the pointer. Center tiles belong to two middle slices.
+function swipe({tile,corners},dx,dy){
+  const [a,b,c,d]=corners;
+  const choices=[tile.u,tile.v].map((along,i)=>{
+    const across=cross(tile.normal,along);
+    const [face,{axis}]=Object.entries(layers).find(([,layer])=>
+      Math.abs(dot(layer.axis,across))===1 && dot(tile.pos,layer.axis)===layer.depth);
+    const x=(i?d:b)[0]+c[0]-a[0]-(i?b:d)[0];
+    const y=(i?d:b)[1]+c[1]-a[1]-(i?b:d)[1];
+    const scale=dot(axis,across)/Math.hypot(x,y);
+    return {face,x:x*scale,y:y*scale,score:Math.abs((dx*x+dy*y)*scale)};
+  });
+  return choices[0].score>choices[1].score?choices[0]:choices[1];
+}
+
+export function createBoard(canvas,onTurn,canTurn,onMotion){
   const ctx=canvas.getContext('2d');
   const materials={};
-  for(const f in faces) materials[f]=[glass(f,false),glass(f,true)];
+  for(const f in colors) materials[f]=glass(f);
   const inside=glass();
-  let yaw=-.64, pitch=.51, state, motion, drag;
-  let targets=[];
+  let state,motion,drag,preview,blocks;
+
+  function paint(ctx,{tile,corners,shade}){
+    const size=canvas.width;
+    const [a,b,c,d]=corners;
+    // Fill the exact outline behind the glass. Shading by opacity over
+    // this dark base avoids a clip mask and a second pass over the image.
+    const ux=(b[0]+c[0]-a[0]-d[0])/2,uy=(b[1]+c[1]-a[1]-d[1])/2;
+    const vx=(d[0]+c[0]-a[0]-b[0])/2,vy=(d[1]+c[1]-a[1]-b[1])/2;
+    ctx.setTransform(size,0,0,size,0,0);
+    ctx.globalAlpha=1;
+    ctx.fillStyle='#080306';
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.lineTo(...c);
+    ctx.lineTo(...d);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha=1-shade;
+    ctx.transform(ux,uy,vx,vy,(a[0]+b[0]+c[0]+d[0])/4,(a[1]+b[1]+c[1]+d[1])/4);
+    ctx.drawImage(tile.face?materials[state[tile.index]]:inside,-.49,-.49,.98,.98);
+    if(tile.index%9===4){
+      ctx.globalAlpha=1;
+      ctx.scale(1/192,1/192);
+      ctx.font='bold 66px Arial';
+      ctx.textAlign='center';
+      ctx.fillStyle='#140906bb';
+      ctx.fillText(tile.face,0,25);
+    }
+  }
+
+  // Cache the stationary pieces behind and in front of the turning layer.
+  // A center slice needs both images. An outer layer only needs one.
+  const back=document.createElement('canvas'),front=document.createElement('canvas');
+  function split(face){
+    const {axis,depth}=layers[face];
+    const sign=Math.sign(dot(axis,eye));
+    const normal=axis.map(x=>sign*x);
+    const u=axis[0]?[0,1,0]:[1,0,0],v=cross(normal,u);
+    function cut(side){
+      const plane=[];
+      for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){
+        const pos=add(add(axis.map(x=>side*x),u,i),v,j);
+        plane.push({normal,pos,u,v});
+      }
+      return plane;
+    }
+    function cache(image,side){
+      if(depth===side) return;
+      if(image.width!==canvas.width || image.height!==canvas.height)
+        image.width=image.height=canvas.width;
+      const layer=image.getContext('2d');
+      layer.resetTransform();
+      layer.clearRect(0,0,image.width,image.height);
+      if(side===-sign){
+        for(const tile of cut(depth-sign)) paint(layer,surface(tile));
+      }
+      for(const projected of visible){
+        if((dot(projected.tile.pos,axis)-depth)*side>0) paint(layer,projected);
+      }
+      return image;
+    }
+    const moving=tiles.filter(tile=>dot(tile.pos,axis)===depth);
+    if(depth!==sign) moving.unshift(...cut(depth));
+    return {axis,moving,back:cache(back,-sign),front:cache(front,sign)};
+  }
 
   function draw(colors=state,turn=null){
+    if(!!motion!==!!turn) onMotion(!!turn);
+    if(colors!==state || motion?.face!==turn?.face) blocks=null;
     state=colors;
     motion=turn;
-    const size=canvas.width, unit=size/5.35;
-    const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
-    const right=[cy,0,sy],down=[-sy*sp,-cp,cy*sp],eye=[-sy*cp,sp,cy*cp];
-    const project=p=>[dot(p,right),dot(p,down)];
     ctx.resetTransform();
-    ctx.clearRect(0,0,size,size);
-    targets=[];
-
-    function paint(tile,texture,spin){
-      const transform=v=>spin?rotate(v,turn.axis,turn.angle):v;
-      const normal=transform(tile.normal);
-      const light=dot(normal,eye);
-      if(light<.001) return;
-      const [a,b]=project(transform(tile.u)),[c,d]=project(transform(tile.v));
-      const [x,y]=project(add(transform(tile.pos),normal,.5));
-      const ox=.5+(x-(a+c)/2)/5.35, oy=.5+(y-(b+d)/2)/5.35;
-      ctx.setTransform(a*unit,b*unit,c*unit,d*unit,ox*size,oy*size);
-      ctx.drawImage(texture,-.003,-.003,1.006,1.006);
-      ctx.fillStyle='rgba(8,3,6,'+Math.max(0,.19-.13*light-.12*normal[1])+')';
-      ctx.fillRect(0,0,1,1);
-      if(!turn) targets.push({tile,ox,oy,a,b,c,d});
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    if(!turn){
+      for(const projected of visible) paint(ctx,projected);
+      return;
     }
-    function layer(moving){
-      // The cut exposes two dark inner surfaces while the layer turns.
-      if(turn){
-        const n=turn.axis;
-        const [,u,v]=faces[turn.face];
-        for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){
-          paint({normal:moving?n.map(x=>-x):n,u,v,
-            pos:add(add(u.map(x=>x*i),v,j),n,moving?1:0)},inside,moving);
-        }
-      }
-      for(const tile of tiles){
-        if(turn && (dot(tile.pos,turn.axis)===1)!==moving) continue;
-        paint(tile,materials[state[tile.index]][tile.index%9===4?1:0],moving);
-      }
+    blocks??=split(turn.face);
+    ctx.globalAlpha=1;
+    if(blocks.back) ctx.drawImage(blocks.back,0,0);
+    for(const tile of blocks.moving){
+      const projected=surface(tile,blocks.axis,turn.angle);
+      if(projected) paint(ctx,projected);
     }
-    if(turn){
-      const near=dot(turn.axis,eye)>0;
-      layer(!near);
-      layer(near);
-    }else layer(false);
+    if(blocks.front){
+      ctx.resetTransform();
+      ctx.globalAlpha=1;
+      ctx.drawImage(blocks.front,0,0);
+    }
   }
   new ResizeObserver(()=>{
     if(!canvas.clientWidth) return;
-    canvas.width=canvas.height=Math.min(1500,Math.round(canvas.clientWidth*Math.max(1.5,devicePixelRatio)));
+    const size=Math.min(1200,Math.round(canvas.clientWidth*Math.min(2,Math.max(1.25,devicePixelRatio))));
+    if(canvas.width===size && canvas.height===size) return;
+    canvas.width=canvas.height=size;
+    blocks=null;
     draw(state,motion);
   }).observe(canvas);
 
-  function look(x,y){
-    yaw=x;
-    pitch=Math.max(-1.48,Math.min(1.48,y));
-    draw(state,motion);
-  }
-  function hit(x,y){
-    return targets.find(({ox,oy,a,b,c,d})=>{
-      const det=a*d-b*c;
-      const u=5.35*((x-ox)*d-(y-oy)*c)/det;
-      const v=5.35*((y-oy)*a-(x-ox)*b)/det;
-      return u>=0 && u<=1 && v>=0 && v<=1;
-    });
-  }
   canvas.onpointerdown=e=>{
-    if(!e.isPrimary || e.button!==0 || motion) return;
+    if(!e.isPrimary || e.button!==0 || drag || motion || !canTurn()) return;
     const rect=canvas.getBoundingClientRect();
     const x=e.clientX,y=e.clientY;
-    const target=canTurn() && hit((x-rect.left)/rect.width,(y-rect.top)/rect.height);
+    const target=hit((x-rect.left)/rect.width,(y-rect.top)/rect.height);
+    if(!target) return;
     canvas.setPointerCapture(e.pointerId);
-    drag={x,y,yaw,pitch,target,width:rect.width,id:e.pointerId};
+    drag={x,y,target,width:rect.width,id:e.pointerId};
   };
-  canvas.onpointermove=e=>{
-    if(drag?.id!==e.pointerId) return;
+  function track(e){
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-    const {target,width}=drag;
-    if(!target || target.tile.index%9===4){
-      look(drag.yaw+dx*5/width,drag.pitch+dy*4/width);
-      return;
-    }
-    if(!drag.axis){
+    if(!drag.dir){
       if(Math.hypot(dx,dy)<7) return;
-      const {tile,a,b,c,d}=target;
-      // Compare the swipe with the projected row and column. Only the
-      // outer layers have a fixed center to turn around.
-      const choices=[
-        {along:tile.u,x:a,y:b},{along:tile.v,x:c,y:d}
-      ].map(({along,x,y})=>{
-        const axis=cross(tile.normal,along);
-        const side=dot(tile.pos,axis);
-        const length=Math.hypot(x,y);
-        return {axis:axis.map(t=>t*side),x:x*side/length,y:y*side/length,
-          score:Math.abs(side*(x*dx+y*dy)/length)};
-      });
-      const best=choices.sort((p,q)=>q.score-p.score)[0];
-      if(best.score<3) return;
-      drag.axis=best.axis;
-      drag.face=Object.keys(faces).find(f=>dot(faces[f][0],best.axis)===1);
-      drag.dir=best;
+      drag.dir=swipe(drag.target,dx,dy);
+      drag.face=drag.dir.face;
     }
     const distance=drag.dir.x*dx+drag.dir.y*dy;
-    drag.angle=Math.max(-Math.PI/2,Math.min(Math.PI/2,distance*7/width));
-    draw(state,drag);
+    const angle=Math.max(-Math.PI/2,Math.min(Math.PI/2,distance*7/drag.width));
+    if(angle===drag.angle) return;
+    drag.angle=angle;
+    return true;
+  }
+  canvas.onpointermove=e=>{
+    if(drag?.id!==e.pointerId || !track(e)) return;
+    if(!preview) preview=requestAnimationFrame(()=>{
+      preview=0;
+      draw(state,drag);
+    });
   };
   function release(e){
     if(drag?.id!==e.pointerId) return;
+    cancelAnimationFrame(preview);
+    preview=0;
+    if(e.type==='pointerup') track(e);
     const {face,angle,width}=drag;
     drag=null;
     if(!face) return;
@@ -191,9 +256,5 @@ export function createBoard(canvas,onTurn,canTurn){
     onTurn(face+(angle>0?"'":''),angle,commit);
   }
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
-  return {
-    draw,
-    look:(dx,dy)=>{if(!drag) look(yaw+dx,pitch+dy)},
-    get dragging(){return !!drag}
-  };
+  return {draw,get dragging(){return !!drag}};
 }

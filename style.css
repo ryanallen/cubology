@@ -81,8 +81,7 @@ article a{text-underline-offset:4px}
 nav{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 nav a{font-size:16px}
 .model{display:grid;place-items:center;width:min(42vw,70vh,720px);aspect-ratio:1}
-#glass{width:100%;height:auto;aspect-ratio:1;cursor:grab;touch-action:pan-y}
-#glass:active{cursor:grabbing}
+#glass{width:100%;height:auto;aspect-ratio:1}
 #cinema{background:black}
 #screen,#screen>*{width:100%;height:100%;display:block;border:0}
 #screen{display:grid;place-items:center}
@@ -145,7 +144,9 @@ footer{bottom:max(3.7vh,env(safe-area-inset-bottom))}
 /* Frame the playable cube with the two sides of the film still. The
    animated canvas uses the same span as the fallback image. */
 .scene{--span:clamp(112vh,103vw,136vh);background:radial-gradient(ellipse 43% 51% at 50% 49%,#ab481c 0,#4b1a0c 46%,#1a0b0b 74%,#090606)}
-.plate,#fire{mask-image:radial-gradient(ellipse calc(var(--span)*.39) calc(var(--span)*.6) at 50% calc(50% + var(--span)*.065),transparent 56%,#0003 65%,#000 99%)}
+.plate,#fire{--cut:radial-gradient(ellipse calc(var(--span)*.39) calc(var(--span)*.6) at 50% calc(50% + var(--span)*.065),transparent 56%,#0003 65%,#000 99%);mask-image:var(--cut)}
+.plate{mask-image:var(--cut),linear-gradient(90deg,transparent,#000 12% 88%,transparent);mask-composite:intersect}
+picture:has(+ #fire.ready){visibility:hidden;transition:visibility 0s .7s}
 .light{background:linear-gradient(#080505fa,#10080796 24%,transparent 43% 61%,#090506de 81%,#080506 98%),radial-gradient(ellipse 55% 67%,transparent 28%,#0a060560 60%,#080607ef)}
 #game{
   --size:min(49vw,64dvh);
@@ -156,7 +157,7 @@ footer{bottom:max(3.7vh,env(safe-area-inset-bottom))}
 }
 .board{grid-area:board;position:relative;width:var(--size)}
 .board:before{content:'';position:absolute;bottom:0;left:15%;width:70%;height:10%;background:radial-gradient(ellipse,#070404b0,transparent 69%)}
-#puzzle{position:relative;display:block;width:100%;height:auto;aspect-ratio:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;filter:drop-shadow(0 7px 20px #12040188)}
+#puzzle{position:relative;display:block;width:100%;height:auto;aspect-ratio:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #puzzle:active{cursor:grabbing}
 .progress,#drag{position:absolute;top:100%;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;min-height:44px;display:flex;justify-content:center;align-items:center;gap:16px;font-size:clamp(16px,2dvh,25px);text-shadow:0 1px 5px #100503;font-variant-numeric:tabular-nums}
 #game:has(#turns:not(:empty)) #drag{display:none}
@@ -181,7 +182,7 @@ footer{bottom:max(3.7vh,env(safe-area-inset-bottom))}
 @media(max-aspect-ratio:1/1){
  .scene{--span:min(156vw,108vh)}
 }
-@media(orientation:portrait),(max-width:790px) and (min-height:550px){
+@media(orientation:portrait){
  .titles{top:10%;width:min(86vw,62dvh)}
  h1{margin-top:1.3dvh}
  #game{
@@ -216,7 +217,7 @@ footer{bottom:max(3.7vh,env(safe-area-inset-bottom))}
  .controls{top:calc(100% + 44px)}
  .manual{top:calc(100% + 96px)}
 }
-@media(orientation:landscape) and (max-height:550px){
+@media(orientation:landscape) and (max-height:600px),(orientation:landscape) and (max-width:790px){
  .titles{top:4%}
  #game{--size:min(47vw,61dvh);top:47%}
  .manual,.controls{width:min(22vw,160px)}
@@ -234,4 +235,9 @@ footer{bottom:max(3.7vh,env(safe-area-inset-bottom))}
  #soon:before,#soon:after{display:none}
  #drag{font-size:13px}
  .controls button{letter-spacing:.06em}
+}
+@media(orientation:landscape) and (max-width:660px){
+ .titles{width:52vw}
+ .titles p{font-size:9px;letter-spacing:.28em;gap:1em}
+ #info{gap:6px;font-size:10px}
 }

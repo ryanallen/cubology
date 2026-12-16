@@ -26,13 +26,15 @@ const finishes=new Map();
 nearby(new Cube(),(state,path)=>{
   if(!finishes.has(state)) finishes.set(state,Cube.inverse(path.join(' ')));
 });
-Cube.initSolver();
 
 self.onmessage=({data:state})=>{
+  // Warm the search tables on scramble. Short hints can skip them entirely.
+  if(!state) return Cube.initSolver();
   const cube=Cube.fromString(state);
   const short=nearby(cube,(position,path)=>{
     if(finishes.has(position)) return [...path,finishes.get(position)].join(' ').trim();
   });
+  if(!short) Cube.initSolver();
   const moves=short || cube.solve();
   if(!cube.clone().move(moves).isSolved()) throw Error('Invalid solution');
   self.postMessage({state,moves:moves.split(' ')});

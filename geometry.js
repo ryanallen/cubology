@@ -27,14 +27,31 @@ for(const [face,[normal,u,v]] of Object.entries(faces)){
 export const solved=tiles.map(t=>t.face).join('');
 export const angleOf=move=>move[1]==='2'?Math.PI:move[1]==="'"?Math.PI/2:-Math.PI/2;
 
+// Middle slices follow L, D and F respectively in standard cube notation.
+export const layers=Object.fromEntries(Object.entries(faces).map(([face,[axis]])=>[face,{axis,depth:1}]));
+for(const [slice,face] of Object.entries({M:'L',E:'D',S:'F'})){
+  layers[slice]={axis:faces[face][0],depth:0};
+}
+
+// A middle turn moves four centers. Give the solver the colors relative
+// to the current centers so it can finish in any orientation.
+export function centers(state){
+  return Object.fromEntries(Object.keys(faces).map((f,i)=>[f,state[i*9+4]]));
+}
+export function normalized(state){
+  const byColor={};
+  for(const [face,color] of Object.entries(centers(state))) byColor[color]=face;
+  return Array.from(state,color=>byColor[color]).join('');
+}
+
 // Snap a finished turn to an exact permutation. No floating point drift
 // reaches the solver, however many times a visitor turns a layer.
 const permutations={};
-for(const [face,[axis]] of Object.entries(faces)){
+for(const [face,{axis,depth}] of Object.entries(layers)){
   for(const move of [face,face+"'",face+'2']){
     const back=v=>rotate(v,axis,-angleOf(move)).map(Math.round);
     permutations[move]=tiles.map(({pos,normal,index})=>{
-      if(dot(pos,axis)!==1) return index;
+      if(dot(pos,axis)!==depth) return index;
       const p=back(pos), n=back(normal);
       return tiles.find(t=>dot(t.normal,n)===1 && t.pos.every((x,i)=>x===p[i])).index;
     });

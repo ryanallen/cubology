@@ -3,7 +3,8 @@
 export function createCube(canvas, dialog){
   const ctx=canvas.getContext('2d');
   const half=Math.PI/2;
-  let yaw=-.7, pitch=.39, time=0, last=0, id=0, drag=null;
+  const pitch=.39;
+  let yaw=-.7, time=0, last=0, id=0;
   let width, unit;
   // The bevel and its reflection are the same on every tile.
   function material(top){
@@ -80,7 +81,7 @@ export function createCube(canvas, dialog){
   function frame(now){
     id=requestAnimationFrame(frame);
     const dt=now-last;
-
+    if(dt<32) return;
     last=now;
     const delta=Math.min(.05,dt*.001);
     time+=delta;
@@ -89,7 +90,7 @@ export function createCube(canvas, dialog){
   }
   function sync(){
     cancelAnimationFrame(id);
-    if(dialog.open && !drag && !document.hidden && !document.documentElement.classList.contains('paused')){
+    if(dialog.open && !document.hidden && !document.documentElement.classList.contains('paused')){
       last=performance.now();
       id=requestAnimationFrame(frame);
     }
@@ -104,17 +105,4 @@ export function createCube(canvas, dialog){
   sync();
   new MutationObserver(sync).observe(dialog,{attributes:true,attributeFilter:['open']});
   document.addEventListener('visibilitychange',sync);
-  canvas.onpointerdown=e=>{
-    if(!e.isPrimary || e.button!==0) return;
-    canvas.setPointerCapture(e.pointerId);
-    drag={x:e.clientX,y:e.clientY,yaw,pitch};
-    sync();
-  };
-  canvas.onpointermove=e=>{
-    if(!drag || !canvas.hasPointerCapture(e.pointerId)) return;
-    yaw=drag.yaw+(e.clientX-drag.x)*.011;
-    pitch=Math.max(.15,Math.min(.95,drag.pitch+(e.clientY-drag.y)*.006));
-    paint();
-  };
-  canvas.onlostpointercapture=()=>{drag=null;sync()};
 }

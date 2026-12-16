@@ -1,10 +1,23 @@
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const motion = document.querySelector('#motion');
 let paused = reduced.matches;
-let update;
+let update, resume;
+let turning=false;
+
+// Keep full-screen compositing out of the way of pointer and key input.
+// Leave the last frame in place between consecutive moves.
+export function cubeMotion(active){
+  clearTimeout(resume);
+  if(active){
+    if(!turning) update?.({running:false});
+    turning=true;
+  }else{
+    resume=setTimeout(()=>{turning=false;sync()},450);
+  }
+}
 
 function sync(){
-  const running = !paused && !document.hidden && !document.querySelector('dialog[open]');
+  const running = !turning && !paused && !document.hidden && !document.querySelector('dialog[open]');
   update?.({running});
   document.documentElement.classList.toggle('paused',paused);
   motion.setAttribute('aria-label',motion.title=paused?'Resume motion':'Pause motion');
@@ -19,7 +32,7 @@ async function setup(){
   const signal=message=>fire.classList.toggle('ready',message==='ready');
   // Send the decoded frame once. Resizing and pointer input need only numbers.
   if(window.Worker && window.createImageBitmap && fire.transferControlToOffscreen){
-    const worker=new Worker(new URL('./renderer.js',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./renderer.js?fixed',import.meta.url),{type:'module'});
     const bitmap=await createImageBitmap(image);
     const a=fire.transferControlToOffscreen();
     const b=embers.transferControlToOffscreen();
@@ -28,14 +41,14 @@ async function setup(){
     worker.postMessage({image:bitmap,fire:a,embers:b},[bitmap,a,b]);
     update=data=>worker.postMessage(data);
   }else{
-    const {start}=await import('./renderer.js');
+    const {start}=await import('./renderer.js?fixed');
     update=start({image,fire,embers},signal);
   }
   new ResizeObserver(()=>{
     update?.({size:[fire.clientWidth,fire.clientHeight,devicePixelRatio]});
   }).observe(fire);
   addEventListener('pointermove',e=>{
-    if(!paused && !document.querySelector('dialog[open]'))
+    if(!turning && !paused && !document.querySelector('dialog[open]'))
       update?.({eye:[e.clientX/innerWidth*2-1,e.clientY/innerHeight*2-1]});
   },{passive:true});
   sync();

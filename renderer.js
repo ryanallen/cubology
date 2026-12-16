@@ -136,8 +136,8 @@ export function start({image,fire,embers},send){
   function resize(width,height,scale) {
     w=width; h=height;
     count=Math.min(sparks.length,Math.round(46+w*.1));
-    const ratio=Math.min(scale,2,Math.sqrt(2600000/(w*h)));
-    sparkRatio=Math.min(1.25,ratio,Math.sqrt(900000/(w*h)));
+    const ratio=Math.min(scale,1.5,Math.sqrt(1400000/(w*h)));
+    sparkRatio=Math.min(1.25,ratio,Math.sqrt(600000/(w*h)));
     if(render) fire.width=Math.round(w*ratio);
     if(render) fire.height=Math.round(h*ratio);
     embers.width=Math.round(w*sparkRatio);
@@ -149,6 +149,8 @@ export function start({image,fire,embers},send){
   function frame(now) {
     id=requestAnimationFrame(frame);
 
+    // Slow drifting embers do not need a full repaint at display refresh rate.
+    if(now-last<32) return;
     const dt=Math.min(.08,(now-last)/1000);
     time+=dt;
     last=now;

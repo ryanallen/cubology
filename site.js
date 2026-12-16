@@ -1,11 +1,11 @@
-import {animate} from './atmosphere.js';
+import {animate,cubeMotion} from './atmosphere.js?fixed';
 import {films} from './films.js';
-import {createGame} from './game.js?cube';
+import {createGame} from './game.js?fixed';
 
 const $ = id => document.getElementById(id);
 const notes = $('notes'), cinema = $('cinema'), ambient = $('ambience');
 const panels = [notes,cinema];
-const stopGame = createGame();
+const stopGame = createGame(cubeMotion);
 const sound = $('sound'), expand = $('expand');
 let enabled = false;
 function ambience(){
@@ -63,7 +63,7 @@ addEventListener('popstate',()=>{
 let model;
 function openInfo(){
   show(notes);
-  model??=import('./cube.js').then(({createCube})=>createCube($('glass'),notes));
+  model??=import('./cube.js?fixed').then(({createCube})=>createCube($('glass'),notes));
 }
 $('info').onclick=openInfo;
 let copied;

@@ -1,17 +1,17 @@
-import {faces,solved,turn,angleOf,scramble} from './geometry.js';
-import {createBoard,colors} from './board.js';
+import {centers,normalized,solved,turn,angleOf,scramble} from './geometry.js?fixed';
+import {createBoard,colors} from './board.js?fixed';
 
-export function createGame(){
+export function createGame(onMotion){
   const $=id=>document.getElementById(id);
-  const board=createBoard($('puzzle'),manual,()=>!auto && !mixing && !busy);
+  const board=createBoard($('puzzle'),manual,()=>!auto && !mixing && !busy,onMotion);
   const mix=$('scramble'),hint=$('hint'),solve=$('solve'),step=$('step'),status=$('turns');
   const keys={};
-  let state=solved,count=0,worker,solution=[],pending=false,auto=false;
+  let state=solved,position=solved,count=0,worker,solution=[],pending=false,auto=false;
   let busy=false,mixing=false,timer;
   const queue=[];
   const display=move=>move.replace("'","′");
   function message(move){
-    const color=colors[move[0]][0];
+    const color=colors[centers(state)[move[0]]][0];
     if(move[1]==='2') return 'Turn '+color+' twice';
     return 'Turn '+color+(move[1]?' counterclockwise':' clockwise');
   }
@@ -19,7 +19,7 @@ export function createGame(){
     status.textContent=text;
     for(const f in keys) keys[f].classList.toggle('next',f===move?.[0]);
     step.hidden=!move || auto;
-    const unavailable=mixing || state===solved || pending || busy || queue.length>0;
+    const unavailable=mixing || position===solved || pending || busy || queue.length>0;
     mix.disabled=mixing || busy || auto;
     hint.disabled=unavailable || auto;
     solve.disabled=!auto && unavailable;
@@ -32,9 +32,9 @@ export function createGame(){
   function prepare(){
     if(worker) return;
     try{
-      worker=new Worker(new URL('./solver.js',import.meta.url));
+      worker=new Worker(new URL('./solver.js?fixed',import.meta.url));
       worker.onmessage=({data})=>{
-        if(data.state!==state || !pending) return;
+        if(data.state!==position || !pending) return;
         pending=false;
         solution=data.moves;
         suggest();
@@ -52,14 +52,14 @@ export function createGame(){
   function stop(){
     clearTimeout(timer);
     auto=pending=false;
-    if(!busy) update(state===solved && count?'Solved in '+progress():progress());
+    if(!busy) update(position===solved && count?'Solved in '+progress():progress());
   }
   function suggest(){
     if(!solution.length){
       pending=true;
       update('Finding a move…');
       prepare();
-      worker?.postMessage(state);
+      worker?.postMessage(position);
       return;
     }
     const move=solution[0];
@@ -68,22 +68,24 @@ export function createGame(){
   }
   function animate(move,start,commit){
     busy=true;
-    const face=move[0],axis=faces[face][0];
+    const face=move[0];
     const end=commit?angleOf(move):0;
     const duration=start===end || document.documentElement.classList.contains('paused')?0:
-      mixing?80:auto?350:queue.length?90:190;
+      mixing?80:auto?350:queue.length?90:start?Math.min(190,Math.abs(end-start)*140):190;
     if(!auto) update(mixing?'Scrambling…':progress());
     const begin=performance.now();
     function frame(now){
       const t=duration?Math.min(1,Math.max(0,(now-begin)/duration)):1;
       if(t<1){
         const angle=start+(end-start)*(.5-.5*Math.cos(Math.PI*t));
-        board.draw(state,{face,axis,angle});
+        board.draw(state,{face,angle});
         requestAnimationFrame(frame);
         return;
       }
       if(commit){
         state=turn(state,move);
+        position=normalized(state);
+        if('MES'.includes(face)) labelKeys();
         if(!mixing) count++;
         // Keep a hint only along the verified solution, including a half
         // turn played by hand as two separate quarter turns.
@@ -92,10 +94,10 @@ export function createGame(){
         else solution=[];
       }
       busy=false;
-      board.draw(state);
       if(queue.length) return animate(queue.shift(),0,true);
+      board.draw(state);
       mixing=false;
-      if(state===solved){
+      if(position===solved){
         auto=false;
         update(count?'Solved in '+progress():progress());
       }else if(auto) suggest();
@@ -131,28 +133,35 @@ export function createGame(){
     suggest();
   };
   step.onclick=()=>manual(solution[0]);
-  for(const [face,name] of Object.entries({U:'Top',D:'Bottom',L:'Left',R:'Right',F:'Front',B:'Back'})){
+  const names={U:'Top',D:'Bottom',L:'Left',R:'Right',F:'Front',B:'Back'};
+  function labelKeys(){
+    for(const [face,color] of Object.entries(centers(state))){
+      const button=keys[face];
+      button.style.setProperty('--color',colors[color][1]);
+      button.title=names[face]+' ('+colors[color][0]+')';
+      button.setAttribute('aria-label',face+', '+button.title);
+    }
+  }
+  for(const face in names){
     const button=document.createElement('button');
     button.textContent=face;
-    button.style.setProperty('--color',colors[face][1]);
-    button.title=name+' ('+colors[face][0]+')';
-    button.setAttribute('aria-label',face+', '+button.title);
     button.onclick=e=>manual(face+(e.shiftKey?"'":''));
     keys[face]=button;
     $('faces').append(button);
   }
-  const arrows={ArrowLeft:[-.25,0],ArrowRight:[.25,0],ArrowUp:[0,-.22],ArrowDown:[0,.22]};
+  labelKeys();
   // Firefox moves focus to the body when the active button is disabled.
   document.addEventListener('keydown',e=>{
     if(document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey) return;
     const face=e.key.toUpperCase();
-    if(arrows[e.key]) board.look(...arrows[e.key]);
-    else if(keys[face]){
-      if(!e.repeat) manual(face+(e.shiftKey?"'":''));
-    }else return;
+    if(!keys[face] && !['M','E','S'].includes(face)) return;
+    if(!e.repeat) manual(face+(e.shiftKey?"'":''));
     e.preventDefault();
   });
   board.draw(state);
-  prepare();
+  mix.addEventListener('click',()=>{
+    prepare();
+    worker?.postMessage(null);
+  },{once:true});
   return stop;
 }
