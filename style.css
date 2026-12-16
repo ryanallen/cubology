@@ -1,85 +1,36 @@
 @font-face{font-family:Jost;src:url(jost-latin.woff2) format('woff2');font-weight:100 900;font-display:swap}
 *{box-sizing:border-box}
-:root{color-scheme:dark;--ivory:#fff5e6}
-body,h1,p{margin:0}
-body{background:#080606;color:var(--ivory);font-family:Jost,Arial,sans-serif}
-main{isolation:isolate;position:relative;height:100vh;height:100dvh;overflow:hidden;min-height:310px}
-.scene,#embers,.light{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.scene{z-index:-2}
-#embers{z-index:-1}
-.plate{position:absolute;left:50%;top:50%;width:var(--span);height:auto;transform:translate(-50%,-50%)}
-.titles{position:absolute;top:6.3%;width:min(58vw,86dvh);left:50%;transform:translateX(-50%);text-align:center;pointer-events:none}
-.titles p{font-weight:500;font-size:clamp(11px,1.55vh,18px);text-transform:uppercase;letter-spacing:.39em;display:flex;align-items:center;justify-content:center;gap:1.5em;white-space:nowrap;text-shadow:0 1px 12px #100605}
-.titles p:before,.titles p:after{content:'';width:3.5em;height:1px;background:linear-gradient(90deg,transparent,#ff9151)}
-.titles p:after{transform:scaleX(-1)}
-h1{margin-top:2.3vh;filter:drop-shadow(0 5px 28px #1c080777)}
-h1 img{width:100%;height:auto;display:block}
-#fire{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .7s ease}
-@media(prefers-reduced-motion:no-preference){
- .titles p{animation:reveal .85s cubic-bezier(.19,1,.22,1) backwards}
- h1{animation:focus 1.4s cubic-bezier(.19,1,.22,1)}
- @keyframes reveal{from{opacity:.05;translate:0 8px}} @keyframes focus{from{transform:scale(.955);filter:brightness(1.5)}}
+:root{color-scheme:dark;background:#121313;color:#fff2c5;font:350 16px Jost,Arial,sans-serif}
+body{margin:0}
+main{
+  --size:min(96vw,64dvh);
+  --center:46%;
+  position:relative;height:100vh;height:100dvh;min-height:310px;
+  display:grid;justify-items:center;user-select:none;-webkit-user-select:none;
 }
-
-@media(prefers-reduced-motion:reduce){
- *,*::before,*::after{animation:none!important;transition:none!important}
+.board{position:absolute;top:var(--center);transform:translateY(-50%);width:var(--size)}
+#puzzle{display:block;width:100%;height:auto;aspect-ratio:1;pointer-events:none}
+.grip{position:absolute;inset:0;touch-action:none;cursor:grab}
+.grip:active{cursor:grabbing}
+#turns,.controls{position:absolute;transform:translateY(-50%);text-align:center}
+#turns{top:calc(var(--center) + var(--size)*.53);font-size:clamp(14px,1.7dvh,21px)}
+.controls{
+  top:min(calc(var(--center) + var(--size)*.64),calc(100% - env(safe-area-inset-bottom) - 24px));
+  display:flex;gap:clamp(10px,2vw,36px);
 }
-
-
-#fire.ready{opacity:1}
-/* Frame the playable cube with the two sides of the film still. The
-   animated canvas uses the same span as the fallback image. */
-.scene{--span:clamp(112vh,103vw,136vh);background:radial-gradient(ellipse 43% 51% at 50% 49%,#ab481c 0,#4b1a0c 46%,#1a0b0b 74%,#090606)}
-.plate,#fire{--cut:radial-gradient(ellipse calc(var(--span)*.39) calc(var(--span)*.6) at 50% calc(50% + var(--span)*.065),transparent 56%,#0003 65%,#000 99%);mask-image:var(--cut)}
-.plate{mask-image:var(--cut),linear-gradient(90deg,transparent,#000 12% 88%,transparent);mask-composite:intersect}
-picture:has(+ #fire.ready){visibility:hidden;transition:visibility 0s .7s}
-.light{background:linear-gradient(#080505fa,#10080796 24%,transparent 43% 61%,#090506de 81%,#080506 98%),radial-gradient(ellipse 55% 67%,transparent 28%,#0a060560 60%,#080607ef)}
-#game{
-  position:absolute;inset:0;display:grid;place-items:center;
-  grid-template-rows:1fr;
-}
-.board{position:relative;width:min(96vw,64dvh)}
-.board:before{content:'';position:absolute;bottom:0;left:15%;width:70%;height:10%;background:radial-gradient(ellipse,#070404b0,transparent 69%)}
-#puzzle{position:relative;display:block;width:100%;height:auto;aspect-ratio:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
-#puzzle:active{cursor:grabbing}
-
-#turns,.controls{position:absolute;width:100%;display:flex;align-items:center;justify-content:center}
-#turns{top:82%;height:4%;font-size:clamp(14px,1.8dvh,22px);text-align:center;text-shadow:0 1px 6px #000}
-.controls{top:90%;transform:translateY(-50%);gap:clamp(6px,2.4vw,46px)}
 button{
-  display:inline-flex;align-items:center;justify-content:center;gap:.65em;
-  background:none;border:0;padding:0 .75em;min-height:44px;
-  font:600 clamp(11px,1.3dvh,16px) Jost,Arial,sans-serif;
-  text-transform:uppercase;letter-spacing:.14em;color:var(--ivory);
-  cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .2s;
+  border:0;background:none;color:inherit;padding:0 .7em;min-height:44px;
+  font:inherit;font-size:clamp(15px,1.8dvh,22px);letter-spacing:.055em;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;
 }
-button svg{width:1.4em;height:1.4em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-button:disabled{color:#b8a79b;cursor:default}
-button:active{color:#ffad7b}
-:focus-visible{outline:2px solid #ffb577;outline-offset:2px}
+button:disabled{color:#a59f8b;cursor:default}
+button:active{color:#ffde78}
+:focus-visible{outline:1px solid currentColor;outline-offset:2px}
 @media(hover:hover){
-  button:enabled:hover{color:#ffad7b}
+  button:enabled:hover{color:#fff}
 }
-@media(min-width:2000px) and (min-height:1150px){
-  .titles p{font-size:min(1.55vh,32px)}
-}
-@media(orientation:portrait){
-  .scene{--span:min(156vw,108vh)}
-  .titles{top:max(10%,env(safe-area-inset-top));width:min(86vw,62dvh)}
-  .titles p{font-size:clamp(10px,2.4vw,14px);letter-spacing:.28em;gap:1em}
-  h1{margin-top:1.5dvh}
-  .board{width:min(98vw,57dvh)}
-  #turns{top:77%}
-  .controls{top:min(86%,calc(100% - env(safe-area-inset-bottom) - 24px))}
-}
-@media(max-height:560px){
-  .titles{top:4.5%}
-  .titles p{font-size:9px}
-  h1{margin-top:1.6dvh}
-  .board{width:min(94vw,59dvh)}
-  #turns{top:78%;font-size:13px}
-  .controls{top:91%}
-}
-@media(max-width:360px){
-  button{font-size:10px;letter-spacing:.1em;padding:0 .6em}
+@media(max-height:500px){
+  main{--center:43%;--size:min(96vw,61dvh)}
+  #turns{font-size:13px}
+  .controls{top:89%}
 }

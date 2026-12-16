@@ -1,9 +1,9 @@
 import {layers,centers,normalized,solved,turn,angleOf,scramble} from './geometry.js?fixed';
-import {createBoard,colors} from './board.js?minimal';
+import {createBoard,colors} from './board.js?plain';
 
-export function createGame(onMotion){
+export function createGame(){
   const $=id=>document.getElementById(id);
-  const board=createBoard($('puzzle'),manual,()=>!auto && !mixing && !busy,onMotion);
+  const board=createBoard($('puzzle'),manual);
   const mix=$('scramble'),hint=$('hint'),solve=$('solve'),status=$('turns');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let state=solved,position=solved,worker,solution=[],pending=false,auto=false;
@@ -18,11 +18,10 @@ export function createGame(onMotion){
   function update(text=''){
     status.textContent=text;
     const unavailable=mixing || position===solved || pending || busy || queue.length>0;
-    mix.disabled=mixing || busy || auto;
+    board.locked=mix.disabled=mixing || busy || auto;
     hint.disabled=unavailable || auto;
     solve.disabled=!auto && unavailable;
-    solve.lastElementChild.textContent=auto?'Stop':'Solve';
-    solve.querySelector('path').setAttribute('d',auto?'M5 5h10v10H5Z':'M4 4l6 6-6 6m7-12 6 6-6 6');
+    solve.textContent=auto?'Stop':'Solve';
   }
   function prepare(){
     if(worker) return;
@@ -140,3 +139,5 @@ export function createGame(onMotion){
     worker?.postMessage(null);
   },{once:true});
 }
+
+createGame();

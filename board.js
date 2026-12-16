@@ -151,8 +151,17 @@ function swipe({tile,corners},dx,dy){
   return choices[0].score>choices[1].score?choices[0]:choices[1];
 }
 
-export function createBoard(canvas,onTurn,canTurn,onMotion){
+export function createBoard(canvas,onTurn){
   const ctx=canvas.getContext('2d');
+  // Limit pointer input to the six projected corners. The canvas stays
+  // unclipped so a turning slice can extend beyond the resting cube.
+  const input=document.createElement('div');
+  input.className='grip';
+  const outline=[[-1,1,-1],[1,1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],[-1,1,1]]
+    .map(corner=>project(corner.map(x=>1.5*x)))
+    .map(([x,y])=>x*100+'% '+y*100+'%');
+  input.style.clipPath='polygon('+outline.join(',')+')';
+  canvas.after(input);
   const rim=frame(),materials={};
   for(const f in colors) materials[f]=glass(f,rim);
   let state,motion,drag,preview,blocks;
@@ -216,7 +225,6 @@ export function createBoard(canvas,onTurn,canTurn,onMotion){
   }
 
   function draw(colors=state,turn=null){
-    if(!!motion!==!!turn) onMotion(!!turn);
     if(colors!==state || motion?.face!==turn?.face) blocks=null;
     state=colors;
     motion=turn;
@@ -248,13 +256,13 @@ export function createBoard(canvas,onTurn,canTurn,onMotion){
     draw(state,motion);
   }).observe(canvas);
 
-  canvas.onpointerdown=e=>{
-    if(!e.isPrimary || e.button!==0 || drag || motion || !canTurn()) return;
+  input.onpointerdown=e=>{
+    if(!e.isPrimary || e.button!==0 || drag || motion || input.hidden) return;
     const rect=canvas.getBoundingClientRect();
     const x=e.clientX,y=e.clientY;
     const target=hit((x-rect.left)/rect.width,(y-rect.top)/rect.height);
     if(!target) return;
-    canvas.setPointerCapture(e.pointerId);
+    input.setPointerCapture(e.pointerId);
     drag={x,y,target,width:rect.width,id:e.pointerId};
   };
   function track(e){
@@ -270,7 +278,7 @@ export function createBoard(canvas,onTurn,canTurn,onMotion){
     drag.angle=angle;
     return true;
   }
-  canvas.onpointermove=e=>{
+  input.onpointermove=e=>{
     if(drag?.id!==e.pointerId || !track(e)) return;
     if(!preview) preview=requestAnimationFrame(()=>{
       preview=0;
@@ -288,6 +296,10 @@ export function createBoard(canvas,onTurn,canTurn,onMotion){
     const commit=e.type==='pointerup' && Math.abs(angle)>Math.min(.3,7*17/width);
     onTurn(face+(angle>0?"'":''),angle,commit);
   }
-  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
-  return {draw,get dragging(){return !!drag}};
+  input.onpointerup=input.onpointercancel=input.onlostpointercapture=release;
+  return {
+    draw,
+    get dragging(){return !!drag},
+    set locked(value){input.hidden=value}
+  };
 }
